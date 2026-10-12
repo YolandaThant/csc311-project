@@ -1,0 +1,3 @@
+# Keep training datasets out of Git
+*
+!.gitignore
