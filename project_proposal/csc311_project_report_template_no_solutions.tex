@@ -157,6 +157,37 @@ All exploration uses the training split only; the validation and test sets
 were set aside before any statistic was computed so they cannot influence feature
 decisions.
 
+\textbf{Feature distributions.} \textbf{Feature distributions.}
+For numerical features, we look at summary statistics (eg.mean and standard deviation)
+as well as the skew and attainment of extreme values. For categorial features, we
+examine the histogram distribution and the clustering of answers. For text features,
+we look at common responses and clean the data to account for misspellings or slight
+deviations from the same general response. The findings decide how to preprocess each
+feature and which models are suitable.
+
+Features that take the same value for most or all respondents are worth finding because
+they carry almost no information. If nearly everyone answers the same way, the feature
+cannot differentiate among the classes. It is important to check if rare values are for
+these types of features have high predictive power to decide whether the feature is useful
+or if it should be removed.
+
+To test highly correlated features we compute the correlation between each pair of features
+on the training split. We use the Pearson correlation for numeric features and the Spearman
+coefficient for ordinal Likert answers. A correlation matrix or heatmap can be used to identify
+pairs that are highly correlated. These pairs can cause trouble because they can be redundant by
+essentially carrying the same information, they can skew the ability to interpret the weights of a
+linear regression because the model may split the weights among them, and it can cause the model to
+overconfident in predictions. The pairs can either be combined, one can be removed, or regularization
+can be used.
+
+\textbf{Class balance.} Class imbalance means some label classes have far fewer
+examples, so a model can score high accuracy by favouring the majority class
+while failing on the minority ones. Our data does not have this issue as each sport has exactly
+290 rows (33.3\%), and the respondent-level split keeps it balanced (203/203/203
+train, 43/43/43 validation, 44/44/44 test). Techniques like resampling and using class weights
+are therefore unnecessary, and a random guess scores about 33.3\%, which is our
+baseline. We assume the instructor-compiled test set is also roughly balanced.
+
 Instructions:
 This section of your report should be at most 2 pages.
 
