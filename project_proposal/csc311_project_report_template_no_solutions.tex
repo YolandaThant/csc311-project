@@ -144,6 +144,19 @@ has never seen.
     \label{tab:features}
 \end{table}
 
+\textbf{Data splitting.} We split the 290 respondents 70/15/15 at
+random: train 203 respondents (609 rows), validation with 43 respondents
+(129 rows) and test with 44 respondents (132 rows). We split by respondents because
+each person answered for all three sports and their answers across their responses
+are influenced by their intuitions and experiences. A row-level split could place
+the same person in both training and validation which can lead to the model learning
+and validating on the same style of response which may inflate the accuracy.
+Holding out a test set gives an unbiased estimate of performance on new data.
+The validation set is used to tune hyperparameters and choose between models.
+All exploration uses the training split only; the validation and test sets
+were set aside before any statistic was computed so they cannot influence feature
+decisions.
+
 Instructions:
 This section of your report should be at most 2 pages.
 
