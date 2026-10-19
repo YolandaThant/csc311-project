@@ -16,6 +16,7 @@
 \usepackage{caption}
 \usepackage{enumitem}
 \usepackage{xcolor}
+\usepackage{float}
 \usepackage{XCharter}
 \usepackage[xcharter]{newtxmath}
 \usepackage[scaled=0.96]{inconsolata}
@@ -151,13 +152,17 @@ each person answered for all three sports and their answers across their respons
 are influenced by their intuitions and experiences. A row-level split could place
 the same person in both training and validation which can lead to the model learning
 and validating on the same style of response which may inflate the accuracy.
-Holding out a test set gives an unbiased estimate of performance on new data.
+We first perfor an initial audit of the raw dataset to identify missing values and inconsistencies
+using fixed, rule-based checked. After splitting the data, all data-dependent exploration and preprocessing
+decisions are based only on training set. Any parameters learned during preprocessing, such as imputation values, feature scaling statistics, 
+or text vocabularies, are fitted using the training data and then applied consistently to the validation and test sets. 
+Holding out a test set gives an unbiased estimate of performance on new, unseen data.
 The validation set is used to tune hyperparameters and choose between models.
 All exploration uses the training split only; the validation and test sets
 were set aside before any statistic was computed so they cannot influence feature
 decisions.
 
-\textbf{Feature distributions.} \textbf{Feature distributions.}
+\textbf{Feature distributions.}
 For numerical features, we look at summary statistics (eg.mean and standard deviation)
 as well as the skew and attainment of extreme values. For categorial features, we
 examine the histogram distribution and the clustering of answers. For text features,
@@ -180,13 +185,467 @@ linear regression because the model may split the weights among them, and it can
 overconfident in predictions. The pairs can either be combined, one can be removed, or regularization
 can be used.
 
-\textbf{Class balance.} Class imbalance means some label classes have far fewer
+\textbf{Class Imbalance.} Class imbalance means some label classes have far fewer
 examples, so a model can score high accuracy by favouring the majority class
 while failing on the minority ones. Our data does not have this issue as each sport has exactly
 290 rows (33.3\%), and the respondent-level split keeps it balanced (203/203/203
 train, 43/43/43 validation, 44/44/44 test). Techniques like resampling and using class weights
 are therefore unnecessary, and a random guess scores about 33.3\%, which is our
 baseline. We assume the instructor-compiled test set is also roughly balanced.
+
+\textbf{Missing Values} 
+We first examined the raw dataset for missing values by standardizing null values, empty strings, empty lists, 
+and common placeholders such as "N/A", "None", and "-" into a consistent missing-value marker. This process was case-insensitive 
+and accounted for surrounding whitespace. As shown in Table 1, among the 12 input features, Song had the highest missing rate (10.46%), 
+followed by Food/Drink (3.22%). All remaining features had missing rates below 2%.
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{5.5cm}rr@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Missing Count} & \textbf{Missing (\%)} \\
+        \midrule
+        (1) Ease of Entry & 7 & 0.80 \\
+        (2) Strategy & 8 & 0.92 \\
+        (3) Injury Risk & 7 & 0.80 \\
+        (4) Individual Brilliance & 8 & 0.92 \\
+        (5) Location & 7 & 0.80 \\
+        (6) Seasons & 7 & 0.80 \\
+        (7) Music & 7 & 0.80 \\
+        (8) Food/Drink & 28 & 3.22 \\
+        (9) Colour & 13 & 1.49 \\
+        (10) Song & 91 & 10.46 \\
+        (11) Feeling & 10 & 1.15 \\
+        (12) Willingness to Pay & 17 & 1.95 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Missing Values in the Raw Dataset}
+    \label{tab:missing_values}
+\end{table}
+
+Missing values may occur because of respondents skipping questions, being unsure how to answer, or not associating a particular response with the sport. 
+For instance, the relatively high missing rate for Song may reflect respondents being unable to think of a song associated with the sport, while missing 
+Food/Drink responses may indicate that no particular food or drink came to mind. Since these are open-ended questions, they may also require more effort to answer 
+than numerical or multiple-choice questions. However, we can't determine the exact reasons for missingness from the observed data alone. This distinction is important 
+since not associating a song with a sport may carry different information from accidentally leaving the question unanswered.
+
+To determine whether missingness is related to the sport label, we created a binary missingness indicator for each feature, where 1 indicates a missing value and 0 indicates 
+an observed value. Using only the training split, we compared missing-value percentages across Baseball, Basketball, and Soccer and performed a chi-square test of independence 
+where the expected cell counts were sufficiently large. As shown in Table 2, Food/Drink (p = 0.0091) and Song (p = 0.0016) showed evidence of an association between missingness and the sport label. 
+Song had a higher missing rate for Baseball (14.29%) than for Soccer (3.94%), suggesting that missingness itself may provide useful predictive information. 
+For the remaining features, the expected cell counts were too small to reliably interpret the chi-square approximation. Since each respondent provided answers for all 3 sports, 
+these results are exploratory and don't fully satisfy the independence assumption of the chi-square test. We'll consider preserving these missingness indicators' usefulness during model validation.
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{3.6cm}rrrp{3.3cm}@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Baseball (\%)} & \textbf{Basketball (\%)} & \textbf{Soccer (\%)} & \textbf{Chi-square Result} \\
+        \midrule
+        (1) Ease of Entry & 0.99 & 0.99 & 0.49 & Small expected counts \\
+        (2) Strategy & 0.99 & 1.48 & 0.49 & Small expected counts \\
+        (3) Injury Risk & 0.99 & 0.99 & 0.49 & Small expected counts \\
+        (4) Individual Brilliance & 0.99 & 1.48 & 0.49 & Small expected counts \\
+        (5) Location & 0.99 & 0.99 & 0.49 & Small expected counts \\
+        (6) Seasons & 0.99 & 0.99 & 0.49 & Small expected counts \\
+        (7) Music & 0.99 & 0.99 & 0.49 & Small expected counts \\
+        (8) Food/Drink & 3.45 & 5.91 & 0.49 & $p = 0.0091$ \\
+        (9) Colour & 1.97 & 0.99 & 0.49 & Small expected counts \\
+        (10) Song & 14.29 & 10.84 & 3.94 & $p = 0.0016$ \\
+        (11) Feeling & 1.97 & 1.48 & 0.49 & Small expected counts \\
+        (12) Willingness to Pay & 2.46 & 1.97 & 1.97 & Small expected counts \\
+        \bottomrule
+    \end{tabular}
+    \caption{Missing-Value Percentages by Sport and Chi-Square Test Results}
+    \label{tab:missing_by_sport}
+\end{table}
+
+Common strategies to handle missing values include removing observations with missing values, imputing missing values, or treating missinginess as a separate category.
+Although removing observations is also an option, it reduces the amount of training data, and since our dataset is relatively small, we'd prefer
+imputation or treating missingness as a separate category rather than removing them. For text features, we could replace missing with a placeholder such as "Unknown" or "No Response." 
+Another approach is to create a binary missingingess indicator to preserve information about whether a value was originally missing.
+
+For numerical features such as 'Ease of Entry,' we could use the mean or median, while for categorical features such as 'Strategy' or 'Injury Risk', 
+we could use the mode. However, imputation may distort the original feature distribution or introduce bias if missingness is systematic. 
+Treating missingness as a separate category is more appropriate when the absence of a response may have meaning for open-ended features like 'Song' or 'Food/Drink'. 
+We could also include a binary missingness indicator when missing values appear to be associated with the sport label. Since our dataset is relatively small, 
+we'd prefer approaches that preserve observations, with imputation parameters estimated only from the training split.
+
+To preent data leakage, all data-dependent imputation values were calculated exclusively from the training split. The validation and test sets are meant to represent new, unseen data, so using 
+their distributions to determine imputation values allows information from these sets to influence preprocessing. This may also lead to overly optimistic performance estimates and make it harder to assess whether 
+the model generalizes well to new data. Instead, we should calculate the median using only the training set and apply that same value to the training, validation, and test sets. 
+
+Based on these considerations, we adopted the following preprocessing decisions.
+For the numerical feature 'Ease of Entry,' we imputed missing values using training set median, since it's less sensitive to extreme values than mean. 
+For the ordinal Likert features (Strategy, Injury Risk, and Individual Brilliance), we'll use the mode to preserve the original response categories. 
+For the multi-select categorical features (Location, Seasons, and Music), missing values were assigned as a separate "Unknown" category rather than assuming that 
+no options were selected. For the open-ended text features (Food/Drink, Colour, Song, Feeling, and Willingness to Pay), we replaced missing values with a consistent "No Response" placeholder.
+
+Our exploratory analysis suggested that missingness in Food/Drink and Song may be associated with the sport label. We created binary missingness indicators 
+for these 2 features, identifying 20 missing Food/Drink responses and 59 missing Song responses in the training split. Given the relatively small dataset, we'll retain all observations rather than dropping rows. 
+All data-dependent imputation values were estimated using only training split and applied consistently to validation and test sets. After preprocessing, no missing values remained in any of the 3 splits.
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{5.5cm}p{3.5cm}@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Imputation Value} \\
+        \midrule
+        (1) Ease of Entry & 5.0 \\
+        (2) Strategy & Agree \\
+        (3) Injury Risk & Agree \\
+        (4) Individual Brilliance & Agree \\
+        \bottomrule
+    \end{tabular}
+    \caption{Training-Set Imputation Values}
+    \label{tab:imputation_values}
+\end{table}
+
+
+\textbf{Outliers} We might suspect outliers if a numerical value is unusually high or low compared to the majority of observations. 
+For instance, although 'Ease of Entry' is measured on a scale of 0-10, ratings near the extremes like 0 or 10, may be potential outliers if most respondents
+gave ratings closer the middle of the scale. But these extreme ratings are still valid and may reflect true differences in respondents' percetpions of the sport.
+For categorical amd open-ended text features, unusually rare responses or inconsistent formatting may also need further investigation, although they're not necessarily statistical outliers.
+For instance, we observed variations such as "Beer" and "beer", "Waka Waka" and "Waka Waka by Shakira", and "100" and "\$100". These differences may reflect inconsist formattings rather than
+distnct responses, but rare responses aren't necessarily outliers, since respondents may have different perceptions with each sport.
+
+We used IQR to identify potential outliers in 'Ease of Entry', flagging values < Q1 - 1.5IQR or > Q3 + 1.5IQR. Across the 604 non-missing training observations, Q1=4.00 and Q3=7.00, with IQR=3.00
+and lower and uppers bounds of -0.50 and 11.50, respectively. No ratings fell outside these bounds.
+
+We also observed the distribution separately for each sport. IQR flagged 7 Baseball ratings (5 9s and 2 10s), while no potential outliers were identified for Basketball or Soccer. But these ratings 
+fall within 0-10 scale and may reflect true differences in respondents' perceptions.
+
+For categorical and open-ended features, we observed response frequencies and unique values to identify potentially inconsistent responses. The 3 Likert features contained contained only
+the 5 expected response categories. Open-ended features had many unique responses in Food/Drink and Song, but responses appearing only once weren't automatically considered outliers.
+
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}lrrrrrr@{}}
+        \toprule
+        \textbf{Group} & \textbf{Q1} & \textbf{Q3} &
+        \textbf{IQR} & \textbf{Lower Bound} &
+        \textbf{Upper Bound} & \textbf{Outliers} \\
+        \midrule
+        Overall & 4.00 & 7.00 & 3.00 & -0.50 & 11.50 & 0 \\
+        Baseball & 3.00 & 5.00 & 2.00 & 0.00 & 8.00 & 7 \\
+        Basketball & 5.00 & 8.00 & 3.00 & 0.50 & 12.50 & 0 \\
+        Soccer & 4.25 & 8.00 & 3.75 & -1.38 & 13.62 & 0 \\
+        \bottomrule
+    \end{tabular}
+    \caption{IQR-Based Outlier Analysis for Ease of Entry (Training Data)}
+    \label{tab:iqr_outliers}
+\end{table}
+
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{4.2cm}rrr@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Non-Missing} &
+        \textbf{Unique} & \textbf{Appearing Once} \\
+        \midrule
+        Food/Drink & 589 & 455 & 409 \\
+        Colour & 602 & 151 & 120 \\
+        Song & 550 & 397 & 341 \\
+        Feeling & 601 & 355 & 300 \\
+        Willingness to Pay & 596 & 239 & 161 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Open-Ended Response Exploration (Training Data)}
+    \label{tab:open_ended_responses}
+\end{table}
+
+Some strategies to handle outliers would be removing invalid observations, correcting identifiable errors, or retaining unusual but valid responses. 
+The most suitable approach depends on whether a value represents an error or intended observation. For our dataset, we'll reatin all Ease of Entry ratings and 
+the 7 Baseball ratings flagged by sport-specific IQR, since they may contain useful predictive information. We also observed 2 decimal ratings (3.5 and 7.5), which we'd
+review against the original survey's response format before deciding whether any correction's needed.
+
+For categorical and open-ended features, we'll standardize formatting differences like capitalization and whitesapce, and consider grouping semantically equivalent responses.
+We'll also consider different numerical expressions in Willingness to Pay, like "100", "\$100", "5k", "\$200 - \$300", before deciding how to represent them consistently.
+
+\textbf{Feature Engineering} Since our dataset includes multi-sect questions in Location, Seasons, and Music features. We can use multi-hot encoding to respresent their responses numerically.
+We create a binary feature 1 that indicates the respondent selected the option or 0 otherwise. For instance, if a respondent selects both "Home" and "Stadium" for the Location question,
+both features will be assigned as 1 while remaining options as 0. Although multi-hot encoding no longer assumes an order among the categories, it increases the dataset's dimensionality 
+for each response. As for missing responses, we'll also distinguish this by explicitly representing them as missing values since encoding them as 0 would incorrectly assume that the 
+respondent deliberately chose none of the options.
+
+
+We can convert the Likert-scale responses to features by modeling them as ordinal values or one-hot encoded categories. What are some advantages and disadvantages of each approach?
+Our dataset has 3 Likert-scale questions, Strategy, Injury Risk, and Individual Brilliance, with using 5 oredered response categories: Strongly disagree, Disagree, Neutral, Agree, Strongly agree.
+Ordinal encoding assigns a numerical value to each response based on its order, so 1 through 5 from Strongly disagree to Strongly agree. It preserves natural ordering of responses and only uses
+1 feature per question, which is computationally efficient. However, some models may interpret these numerical difference as equally spaced, since the difference between Disagree 2 and Neutral 3 
+is treated as same numerical distance as the difference between Agree 4 and Strongly agree 5. For one-hot encoding, it creates 5 binary features, 1 for each response category, and fills in the entry
+for the correct class as 1 and 0 everywhere else. Although this avoids having equal numerical distances, it doesn't retain the ordering between each category and increases the number of features, which
+increases model complexity. For our dataset, we plan to compare both encoding approaches during model development. Ordinal encoding may be more efficient for models that can benefit from ordering, while
+one-hot encoding can be preferrable for models where we can avoid assumptions and distances. This performance will be evaluated using validation set.
+
+'Willingness to Pay' asks respondents how much they're willing to pay. Although the questions asks for an amount, some responses contain text, currency symbols, and in different formats.
+We observed responses including "100", "\$100", "5k", "\$200-\$300", and "Thirty dollars". We'll standardize the text by removing whitespace and identifying currency symbols. We then extract numerical
+amounts, convert abbreviations like "5k" to 5000, written numbers "Thirty dollars" to 30, and ranges "\$200-\$300" to midpoint 250.
+However, some responses require interpreting their context rather than just extracting amounts. A respondent mentioned "Depends on the game, a big final \$1000 A normal but good game \$200", while
+another stated "I wouldnt pay for this sport as I don't enjoy it". In this case, we'll extract the amount associated with a typical game, provided that the context is sufficiently clear and 
+our rules are applied correctly. We'll represent the latter as 0. For responses like "1 to 10 scale i will choose 2 since im a person that enjoy watching sports online", we'll represent it as
+unparsable sicne it's unrelated to ticekt prices and ambiguous to interpret. Unparsable responses will be treated as missing numerical values. Responses with different currencies will be converted to CAD.
+
+
+\begin{table}[h]
+    \centering
+    \scriptsize
+    \begin{tabular}{@{}p{5.5cm}p{5.5cm}p{2.5cm}@{}}
+        \toprule
+        \textbf{Original Response} &
+        \textbf{Parsing Method} &
+        \textbf{Numerical Value} \\
+        \midrule
+        \texttt{100} &
+        Direct conversion & 100 \\
+
+        \texttt{\$100} &
+        Remove currency symbol & 100 \\
+
+        \texttt{100 dollar} &
+        Remove currency word & 100 \\
+
+        \texttt{Around \$80.} &
+        Extract approximate amount & 80 \\
+
+        \texttt{5k} &
+        Interpret \texttt{k} as $\times 1000$ & 5000 \\
+
+        \texttt{\$200-\$300} &
+        Take midpoint of range & 250 \\
+
+        \texttt{\$50--\$100 CAD} &
+        Take midpoint of range & 75 \\
+
+        \texttt{Thirty dollars} &
+        Convert written number to digits & 30 \\
+
+        \texttt{1.00 \texteuro} &
+        Identify currency and convert to a common currency &
+        Requires conversion \\
+
+        \texttt{Depends on the game, a big final \$1000.
+        A normal but good game \$200} &
+        Extract both amounts; use \$200 as the typical
+        ticket price & 200 \\
+
+        \texttt{I wouldnt pay for this sport as I don't enjoy it} &
+        Interpret explicit unwillingness to pay as zero & 0 \\
+
+        \texttt{1 to 10 scale i will put a 2 as the ticket price is too high and i prefer to watch it online instead of in person.} &
+        Number refers to a rating, not a monetary amount &
+        Unparseable \\
+
+        \texttt{1 to 10 scale I will choose 2 since I enjoy
+        watching sports online} &
+        Number refers to a rating, not a monetary amount &
+        Unparseable \\
+
+        \texttt{1 to 10 scale probably 1} &
+        Number refers to a rating, not a monetary amount &
+        Unparseable \\
+        \bottomrule
+    \end{tabular}
+    \caption{Examples of Parsing Willingness-to-Pay Responses}
+    \label{tab:wtp_parsing}
+\end{table}
+
+Our dataset has 5 free-text response features: Food/Drink, Color, Song, Feeling, and Willingness to Pay. There are lots of spelling variations, different expressions
+of similar ideas, and different lengths. An approach is to apply text normalization by standardizing capitalization, whitespace, and equivalent expressions before applying categorical encoding. 
+This is helpful for Color and Feeling as it has shorter responses. For longer ones, we can use Bags-of-Words or Term Frequency-Inverse Document Frequency (TF-IDF). 
+BoW reprsents text using word counts, while TF-IDF assigns weights based on how frequently words appear within responses and across the dataset. We can also create keyword-based features, 
+like binary indicators for whether a response contains words like "bored" or "excited." For Willingness to Pay, we plan to use numerical parsing to extract monetary amounts in different text formats.
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{4.5cm}p{6.5cm}@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Proposed Representation} \\
+        \midrule
+        (8) Food/Drink & TF-IDF \\
+        (9) Colour & Normalized categorical encoding or TF-IDF \\
+        (10) Song & TF-IDF \\
+        (11) Feeling & TF-IDF or keyword-based features \\
+        (12) Willingness to Pay & Parsed numerical amount \\
+        \bottomrule
+    \end{tabular}
+    \caption{Proposed Representations for Open-Ended Features}
+    \label{tab:text_features}
+\end{table}
+
+TF-IDF is a technique that converts text into numerical feature vectors by assigning weights to words based on how important they are to different responses.
+
+Term Frequency (TF) measures how frequently a word appears within a response:
+
+\[\operatorname{TF}(t,d)=\frac{\text{Number of occurrences of }t\text{ in }d}{\text{Total number of words in }d}\]
+
+where t = A word and d = A response.
+
+Inverse Document Frequency (IDF) measures how uncommon a word is across all training responses:
+
+\[\operatorname{IDF}(t)=\log\left(\frac{N+1}{\operatorname{DF}(t)+1}\right)+1\]
+
+where N = Total number of training responses and DF(t) = Number of responses containing t.
+
+Final weight \[\operatorname{TF-IDF}(t,d)=\operatorname{TF}(t,d)\times\operatorname{IDF}(t).\]
+
+A numerical vector for each response, with 1 feature for each word in the learned vocabulary.
+
+For instance, in \hyperref[tab:food_drink_examples]{\textbf{\textcolor{blue}{Table~\ref*{tab:food_drink_examples}}}}, the word "and" appears in all 3 responses, so it has low IDF. "beer" appears in 2 responses and recevies a higher IDF weight.
+We'll consider TF-IDF for Food/Drink, Color, Song, and Feeling featurees since these respondents provide their own answers, which contain different wording, vocabulary, and length. However, TF-IDF doesn't get direct relationship with different responses with simiar meanings. 
+To address this, we can normalize equivalent texts before vectorizing and limit the vocabulary size using parameters like min\_df and max\_features.
+
+\begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{2.5cm}p{5.5cm}@{}}
+        \toprule
+        \textbf{Response} & \textbf{Text} \\
+        \midrule
+        1 & beer and barbecue \\
+        2 & cola and fried chicken \\
+        3 & chips and beer \\
+        \bottomrule
+    \end{tabular}
+    \caption{Example Food/Drink Responses}
+    \label{tab:food_drink_examples}
+\end{table}
+
+Since TF-IDF uses a fixed vocabulary learned from training data, we can consider a word taht appears during prediction
+but wasn't encountered in the training split as an out-of-vocabulary (OOV) word. In TF-IDF, we'd be ignoring unseen words rather than
+add new features at prediction time. 
+For instance, assume our TF-IDF vectorizer these words in training data: beer, fried chicken, poutine, pizza. At prediction time, a new response is beer and BBQ.
+The vectorizer only recognizes beer since BBQ isn't in training.
+If a response contains only new, unseen words, its TF-IDF vector would contain all 0s, indicating that no information from taht response is captured by vectorizer.
+To mitigate this, we'll consider text normalization to capture similarities between unfamiliar words already observed during training, but we can't guarantee every new word
+will be recognized.
+
+
+After encoding, $1100 / 300 \approx 3.667$ indicates that we have approximately 3.667 features per training example. Since there are more featuers than examples, 
+this introduces overfitting risk, where a complex model may learn patterns specific to the training data rather than generalizing on new, unseen exmaples. 
+This is relevant to our free-text features, since TF-IDF can generate features corresponding to words taht appear in a few responses.
+We'd prefer multinomial logsitic regression with L2 regularizer since logistic regression can handle high dimensionality and can predict our 3 sport classes. 
+L2 regularizer penalizes large coefficients, reduce overfitting, and model's habit of relying heavily on individual features.
+
+
+\textbf{Feature Scaling}
+
+(a) Two common choices for feature scaling are standardization and min-max scaling. Explain each in one sentences. Why do we need to perform feature scaling for our dataset, 
+which has Likert-scale, multi-hot encoded, and word count features?
+Standardization, also known as Z-score normalization, transforms a numerical feature by subtraiing its mean and dividing by standard deviation, with mean=0 and standard deviation=1.
+\[z = \frac{x-\mu}{\sigma}\]
+Mix-max scaling transforms a numerical feature into a specific range [0,1] using its min and max values. 
+\[x' = \frac{x-x_{\min}}{x_{\max}-x_{\min}}\]
+In \hyperref[tab:feature_scales]{\textbf{\textcolor{blue}{Table~\ref*{tab:feature_scales}}}}, we see that our encoded features have different numerical ranges. Feature scaling is important since features with larger numerical values may have disproportionate influence on models that rely on distance calculations. For instance, a \$100 difference in Willingness to Pay could dominate a 
+difference of 1 in Likert-scale response when calculating Euclidean distance, although it's not informative for predicting the sport.
+
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}p{3.5cm}p{5cm}p{4cm}@{}}
+        \toprule
+        \textbf{Feature Type} & \textbf{Example} & \textbf{Typical Values} \\
+        \midrule
+        Likert-scale & Strategy, Injury Risk & 1--5 after ordinal encoding \\
+        Multi-hot encoded & Location, Seasons, Music & 0 or 1 \\
+        Word counts & Food/Drink, Song, Feeling & 0, 1, 2, 3, \ldots \\
+        Numerical & Ease of Entry & 0--10 \\
+        Parsed numerical & Willingness to Pay & 0, 50, 100, 200, \ldots \\
+        \bottomrule
+    \end{tabular}
+    \caption{Feature Types and Value Ranges After Encoding}
+    \label{tab:feature_scales}
+\end{table}
+
+K-nearest neighbours (kNN): Yes. kNN relies on dsitance calculations, so features with larger numerical ranges can dominate distances between
+examples. Scaling helps prevent this.
+
+Decision trees and random forest: No. These models make predictions using threshold splits, and they depend on the feature value orders instead
+of numerical scales. Standardization and min-max scaling helps preserve ordering.
+
+Softmax regression trained using gradient descent: Yes. Features with different scales cause optimization to converge slowly. Scaling improves this 
+and helps gradietn descent converge more efficiently.
+
+L2 Regularization: Yes. This model penalizes squared magnitudes of model coefficients. Without feature scaling, features with larger numerical values
+may need smaller coefficients to have same influence on predictions.
+
+Naive Bayes: Depends on the variant. Standardization introducing negative values wouldn't be suitable, since this model's designed for non-negative features.
+
+We should only use the training split to compute mean and standard deviation, then use those same values to standardize the traiing, validation, and test splits.
+Calculating this on validation or test splits would lead to an overly optimistic evaluation of model performance and wouldn't preserve data leakage.
+
+\textbf{Which Features Are Predictive}
+(a) How do you examine the relationship between a Likert-scale or numeric feature and the label?
+We can examine the relationship between a Likert-scale or numeric feature and sport label by comparing their distributions based on the sports.
+For each feature, we'll calculate the mean, median, and standard deviation within each class and visualize them using boxplots. A feature may be predictive if its values
+largely differ between classes. 
+
+For instance, _______
+
+(b) How do you examine the relationship between a multi-select or free-text feature and the label?
+For multi-select features, Location, Seasons,and Music, we can compare the percentage of respondents choosing each option within each sport.
+For free-text features, Food/Drink, Color, Song, and Feeling, we can use text normalization and compare word freuqencies across the 3 classes.
+We can also use TF-DIF to determine which terms get higher average weights within each sport. If a certain word appears mor frequiently in 
+one sport than the other, it may be useful predictive information.
+
+(c) Why should you only do this analysis on the training split and not on the validation or test splits?
+If we did this analysis on validation or test splits, then our results may influence our feature selection, preprocessing decisions, and model choices.
+This would also lead to data leakage since we're now giving information to influence model development. We use training split to identify potential
+predictive featuers, validation split to compare models and tune hyperparameters, and test split for final evaluation.
+
+(d) How can you delete whether a feature is worth keeping by comparing the difference in mean feature values between classes with the spread of feature values
+within a class? Consider a Likert-scale feature on a scale of 1 to 5. Is the feature worth keeping if two classes have means 3.5 and 3.8 while the standard deviation of answers
+within a class is 1.2? What about if two classes have means 2.1 and 4.3 while the standard deviation of answers within a class is 0.6?
+
+Using standardized mean difference, we have \[S=\frac{|\mu_1-\mu_2|}{\sigma_{\text{within}}}\].
+For means 3.5 and 3.8 and standard deviation = 1.2, we have S = 0.25. Since the mean difference, 0.3, is smaller than the standard deviation=1.2, this indicates
+an overlap between the 2 classes and that it may not be useful to predict which class the response belongs to.
+For means 2.1 and 4.3 and standard deviation = 0.6, we have $S \approx 3.667$. In this case, the mean difference, around 2.2, is larger than standard deviation=0.6,
+this indicates the 2 classes don't overlap, and it may be useful to predict which class the response belongs to.
+
+
+(e) What does the shape of the relationship tell you about which model families to try? Consider the three scenarios below. Discuss the model families you would try for each one. 
+i. The classes separate well along one feature at a threshold.
+Decision trees and random forests. Decision trees split observations at a threshold, so if the classes separate well at that threshold, even a shallow decision tree may perform well.
+Random forests combine multiple decision trees and helps capture additional relationships between features.
+
+
+ii. The middle values of a Likert feature belong to one class while both extremes belong to another.
+Decision trees, random forests, and other non-linear feature transforms.
+Since this is a non-linear relationship, we can use a decision tree and random forest to capture this pattern at different thresholds. 
+
+iii. After vectorizing the free-text responses, you have several hundred wordcount features. No single word separates the classes, but each word in a response carries a small amount of evidence.
+Multinomial Naive Bayes and multinomial logistic regression.
+We can use Multinomial Naive Bayes for wordcount features since it uses different words' frequency to predict which sport a response belongs to. Instead of relying on a single word, it considers 
+multiple words and how often they appear in responses associated with the sport.
+Multinomial logistic regresion assigns a weight to each word for each sport, so words that are more useful for identifying a particular sport receives larget weights, and the model combines these
+weights to make a prediction. It also helps prevent overfitting.
+
+(f) Finally, write down the features you expect to be the most predictive, and name the plot or the number that led you to each one.
+
+
+\section{Methodology}\label{sec:methodology}
+1. Choosing Model Families
+(a) Based on the size of the data set, should we consider fine-tuning a large language model or starting with simpler models? What are some advantages and disadvantages of each approach?
+We'll start with a simpler model due to our small dataset: 70 observations from 290 respondents, and 609 observations from 203 respndents in training split. Sicne each respondent contributes
+to 3 observations, the number of independent respondent-level information is limited.
+
+Most features in our dataset can be represented numercially through ordinal encoding, multi-hot encoding, and text vectorization, and we can use softmax regression, decision trees, 
+and Naive Bayes models. They're also more computationally efficient, requires less traiing data, and easier to interpret. But a trade-off is that they may not capture non-linear
+relationships between wording similarities in free-text responses. For this case, we can fine-tune an LLM to capture meaning and context of free-text responses. But this is harder to interpret and could overfit.
+
+(b) Which findings from your data exploration would support choosing softmax regression? Which findings would support choosing a decision tree instead?
+For softmax regression, 
+
 
 Instructions:
 This section of your report should be at most 2 pages.
