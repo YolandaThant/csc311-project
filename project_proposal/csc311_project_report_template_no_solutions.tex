@@ -196,8 +196,8 @@ baseline. We assume the instructor-compiled test set is also roughly balanced.
 \textbf{Missing Values} 
 We first examined the raw dataset for missing values by standardizing null values, empty strings, empty lists, 
 and common placeholders such as "N/A", "None", and "-" into a consistent missing-value marker. This process was case-insensitive 
-and accounted for surrounding whitespace. As shown in Table 1, among the 12 input features, Song had the highest missing rate (10.46%), 
-followed by Food/Drink (3.22%). All remaining features had missing rates below 2%.
+and accounted for surrounding whitespace. As shown in \hyperref[tab:missing_values]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_values}}}}, Song had the highest missing rate (10.46\%), 
+followed by Food/Drink (3.22\%). All remaining features had missing rates below 2\%.
 
 \begin{table}[h]
     \centering
@@ -232,10 +232,11 @@ since not associating a song with a sport may carry different information from a
 
 To determine whether missingness is related to the sport label, we created a binary missingness indicator for each feature, where 1 indicates a missing value and 0 indicates 
 an observed value. Using only the training split, we compared missing-value percentages across Baseball, Basketball, and Soccer and performed a chi-square test of independence 
-where the expected cell counts were sufficiently large. As shown in Table 2, Food/Drink (p = 0.0091) and Song (p = 0.0016) showed evidence of an association between missingness and the sport label. 
-Song had a higher missing rate for Baseball (14.29%) than for Soccer (3.94%), suggesting that missingness itself may provide useful predictive information. 
+where the expected cell counts were sufficiently large. In \hyperref[tab:missing_by_sport]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_by_sport}}}}, Food/Drink (p = 0.002824) and Song (p = 0.000648) showed evidence of an association between missingness and the sport label. 
+Song had a higher missing rate for Baseball (15.27\%) than for Soccer (3.94\%), suggesting that missingness itself may provide useful predictive information. 
 For the remaining features, the expected cell counts were too small to reliably interpret the chi-square approximation. Since each respondent provided answers for all 3 sports, 
 these results are exploratory and don't fully satisfy the independence assumption of the chi-square test. We'll consider preserving these missingness indicators' usefulness during model validation.
+
 
 \begin{table}[h]
     \centering
@@ -251,16 +252,17 @@ these results are exploratory and don't fully satisfy the independence assumptio
         (5) Location & 0.99 & 0.99 & 0.49 & Small expected counts \\
         (6) Seasons & 0.99 & 0.99 & 0.49 & Small expected counts \\
         (7) Music & 0.99 & 0.99 & 0.49 & Small expected counts \\
-        (8) Food/Drink & 3.45 & 5.91 & 0.49 & $p = 0.0091$ \\
-        (9) Colour & 1.97 & 0.99 & 0.49 & Small expected counts \\
-        (10) Song & 14.29 & 10.84 & 3.94 & $p = 0.0016$ \\
-        (11) Feeling & 1.97 & 1.48 & 0.49 & Small expected counts \\
-        (12) Willingness to Pay & 2.46 & 1.97 & 1.97 & Small expected counts \\
+        (8) Food/Drink & 1.97 & 5.91 & 0.49 & $p = 0.002824$ \\
+        (9) Colour & 2.46 & 1.48 & 0.99 & Small expected counts \\
+        (10) Song & 15.27 & 10.84 & 3.94 & $p = 0.000648$ \\
+        (11) Feeling & 1.48 & 0.99 & 0.49 & Small expected counts \\
+        (12) Willingness to Pay & 2.46 & 1.97 & 1.48 & Small expected counts \\
         \bottomrule
     \end{tabular}
-    \caption{Missing-Value Percentages by Sport and Chi-Square Test Results}
+    \caption{Missing-Value Percentages by Sport and Chi-Square Test Results (Training Data)}
     \label{tab:missing_by_sport}
 \end{table}
+
 
 Common strategies to handle missing values include removing observations with missing values, imputing missing values, or treating missinginess as a separate category.
 Although removing observations is also an option, it reduces the amount of training data, and since our dataset is relatively small, we'd prefer
@@ -284,7 +286,7 @@ For the multi-select categorical features (Location, Seasons, and Music), missin
 no options were selected. For the open-ended text features (Food/Drink, Colour, Song, Feeling, and Willingness to Pay), we replaced missing values with a consistent "No Response" placeholder.
 
 Our exploratory analysis suggested that missingness in Food/Drink and Song may be associated with the sport label. We created binary missingness indicators 
-for these 2 features, identifying 20 missing Food/Drink responses and 59 missing Song responses in the training split. Given the relatively small dataset, we'll retain all observations rather than dropping rows. 
+for these 2 features, identifying 17 missing Food/Drink responses and 61 missing Song responses in the training split. Given the relatively small dataset, we'll retain all observations rather than dropping rows. 
 All data-dependent imputation values were estimated using only training split and applied consistently to validation and test sets. After preprocessing, no missing values remained in any of the 3 splits.
 
 \begin{table}[h]
@@ -294,7 +296,7 @@ All data-dependent imputation values were estimated using only training split an
         \toprule
         \textbf{Feature} & \textbf{Imputation Value} \\
         \midrule
-        (1) Ease of Entry & 5.0 \\
+        (1) Ease of Entry & 5.5 \\
         (2) Strategy & Agree \\
         (3) Injury Risk & Agree \\
         (4) Individual Brilliance & Agree \\
@@ -315,10 +317,10 @@ distnct responses, but rare responses aren't necessarily outliers, since respond
 We used IQR to identify potential outliers in 'Ease of Entry', flagging values < Q1 - 1.5IQR or > Q3 + 1.5IQR. Across the 604 non-missing training observations, Q1=4.00 and Q3=7.00, with IQR=3.00
 and lower and uppers bounds of -0.50 and 11.50, respectively. No ratings fell outside these bounds.
 
-We also observed the distribution separately for each sport. IQR flagged 7 Baseball ratings (5 9s and 2 10s), while no potential outliers were identified for Basketball or Soccer. But these ratings 
+We also observed the distribution separately for each sport. IQR flagged 7 Baseball ratings (5 9s and 2 10s), while 1 potential outlier for Basketball and Soccer. But these ratings 
 fall within 0-10 scale and may reflect true differences in respondents' perceptions.
 
-For categorical and open-ended features, we observed response frequencies and unique values to identify potentially inconsistent responses. The 3 Likert features contained contained only
+For categorical and open-ended features, we observed response frequencies and unique values to identify potentially inconsistent responses. The 3 Likert features contained only
 the 5 expected response categories. Open-ended features had many unique responses in Food/Drink and Song, but responses appearing only once weren't automatically considered outliers.
 
 
@@ -331,10 +333,10 @@ the 5 expected response categories. Open-ended features had many unique response
         \textbf{IQR} & \textbf{Lower Bound} &
         \textbf{Upper Bound} & \textbf{Outliers} \\
         \midrule
-        Overall & 4.00 & 7.00 & 3.00 & -0.50 & 11.50 & 0 \\
-        Baseball & 3.00 & 5.00 & 2.00 & 0.00 & 8.00 & 7 \\
-        Basketball & 5.00 & 8.00 & 3.00 & 0.50 & 12.50 & 0 \\
-        Soccer & 4.25 & 8.00 & 3.75 & -1.38 & 13.62 & 0 \\
+        Overall & 4.0 & 7.0 & 3.0 & -0.5 & 11.5 & 0 \\
+        Baseball & 3.0 & 5.0 & 2.0 & 0.0 & 8.0 & 7 \\
+        Basketball & 5.0 & 8.0 & 3.0 & 0.5 & 12.5 & 1 \\
+        Soccer & 5.0 & 8.0 & 3.0 & 0.5 & 12.5 & 1 \\
         \bottomrule
     \end{tabular}
     \caption{IQR-Based Outlier Analysis for Ease of Entry (Training Data)}
@@ -363,8 +365,7 @@ the 5 expected response categories. Open-ended features had many unique response
 
 Some strategies to handle outliers would be removing invalid observations, correcting identifiable errors, or retaining unusual but valid responses. 
 The most suitable approach depends on whether a value represents an error or intended observation. For our dataset, we'll reatin all Ease of Entry ratings and 
-the 7 Baseball ratings flagged by sport-specific IQR, since they may contain useful predictive information. We also observed 2 decimal ratings (3.5 and 7.5), which we'd
-review against the original survey's response format before deciding whether any correction's needed.
+the 7 Baseball ratings flagged by sport-specific IQR, since they may contain useful predictive information.
 
 For categorical and open-ended features, we'll standardize formatting differences like capitalization and whitesapce, and consider grouping semantically equivalent responses.
 We'll also consider different numerical expressions in Willingness to Pay, like "100", "\$100", "5k", "\$200 - \$300", before deciding how to represent them consistently.
@@ -588,14 +589,60 @@ Calculating this on validation or test splits would lead to an overly optimistic
 We can examine the relationship between a Likert-scale or numeric feature and sport label by comparing their distributions based on the sports.
 For each feature, we'll calculate the mean, median, and standard deviation within each class and visualize them using boxplots. A feature may be predictive if its values
 largely differ between classes. 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Ease_of_Entry_boxplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:ease_of_entry}
+\end{figure}
 
-For instance, _______
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Individual_Brilliance_boxplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:individual_brilliance}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Injury_Risk_boxplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:injury_risk}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Strategy_boxplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:strategy}
+\end{figure}
 
 (b) How do you examine the relationship between a multi-select or free-text feature and the label?
 For multi-select features, Location, Seasons,and Music, we can compare the percentage of respondents choosing each option within each sport.
 For free-text features, Food/Drink, Color, Song, and Feeling, we can use text normalization and compare word freuqencies across the 3 classes.
 We can also use TF-DIF to determine which terms get higher average weights within each sport. If a certain word appears mor frequiently in 
 one sport than the other, it may be useful predictive information.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Locationbarplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:location}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Musicbarplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:music}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plots/Seasonsbarplot.png}
+    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+    \label{fig:seasons}
+\end{figure}
 
 (c) Why should you only do this analysis on the training split and not on the validation or test splits?
 If we did this analysis on validation or test splits, then our results may influence our feature selection, preprocessing decisions, and model choices.
@@ -618,7 +665,6 @@ i. The classes separate well along one feature at a threshold.
 Decision trees and random forests. Decision trees split observations at a threshold, so if the classes separate well at that threshold, even a shallow decision tree may perform well.
 Random forests combine multiple decision trees and helps capture additional relationships between features.
 
-
 ii. The middle values of a Likert feature belong to one class while both extremes belong to another.
 Decision trees, random forests, and other non-linear feature transforms.
 Since this is a non-linear relationship, we can use a decision tree and random forest to capture this pattern at different thresholds. 
@@ -631,6 +677,9 @@ Multinomial logistic regresion assigns a weight to each word for each sport, so 
 weights to make a prediction. It also helps prevent overfitting.
 
 (f) Finally, write down the features you expect to be the most predictive, and name the plot or the number that led you to each one.
+We expect Location, Color, Ease of Entry, and Injury Risk to be most predictive features. Barplots show large
+differences across sports: Baseball vs Basketball in Indoor facility, Winter, and Hip hop/rap.
+Ease of Entry and Injury Risk boxplots for Baseball also show lower median ratings.
 
 
 \section{Methodology}\label{sec:methodology}
@@ -644,7 +693,10 @@ and Naive Bayes models. They're also more computationally efficient, requires le
 relationships between wording similarities in free-text responses. For this case, we can fine-tune an LLM to capture meaning and context of free-text responses. But this is harder to interpret and could overfit.
 
 (b) Which findings from your data exploration would support choosing softmax regression? Which findings would support choosing a decision tree instead?
-For softmax regression, 
+For softmax regression, we can combine Color, Music, and Ease of Entry with class specific weights and is also beneficial for dimensionality.
+
+For decision tree, the barplots show large percentage differences across the 3 sports. Majority respondents chose Basketball over Baseball for indoor facility,
+so we can use these binary features to split the threshold.
 
 
 Instructions:
