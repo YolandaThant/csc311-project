@@ -458,5 +458,5 @@ for name in text_feature_names:
     print(f"\n{name} — top words with differing sport frequencies (min 3 documents):")
     print(word_table.head(15).round(1).to_string(index=False))
 
-print("\nInterpretation: Larger between-sport gaps or separation ratios suggest candidate features.")
-print("Keep/drop decisions must also consider all three sports and validation performance.")
+print("\nInterpretation: Larger between-sport gaps/separation ratios suggest candidate features.")
+print("Keep/drop decisions must also consider all 3 sports & validation performance.")
