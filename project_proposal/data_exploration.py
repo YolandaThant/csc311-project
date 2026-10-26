@@ -47,19 +47,17 @@ def normalize_missing(value):
 
 # Normalize missing markers b4 counting.
 # Rule-based cleaning & does't learn any stats from dataset.
-df[feature_cols] = df[feature_cols].apply(
-    lambda col: col.map(normalize_missing)
-)
+df[feature_cols] = df[feature_cols].apply(lambda col: col.map(normalize_missing))
 
 # Initial missing-value audit using all 870 rows
-missing_table = pd.DataFrame({
-    "Missing Count": df[feature_cols].isna().sum(),
-    "Missing (%)": (df[feature_cols].isna().mean() * 100).round(2)})
+# missing_table = pd.DataFrame({
+#     "Missing Count": df[feature_cols].isna().sum(),
+#     "Missing (%)": (df[feature_cols].isna().mean() * 100).round(2)})
 
-# Use shorter names for readability
-missing_table.index = short_names
-print("\nMissing Values in Raw Dataset:")
-print(missing_table.to_string())
+# # Use shorter names for readability
+# missing_table.index = short_names
+# print("\nMissing Values in Raw Dataset:")
+# print(missing_table.to_string())
 
 
 # Part (c): Missingness vs. Sport Label
@@ -85,6 +83,21 @@ test_df = df[df["id"].isin(test_ids)].copy()
 print("\nDataset Split (70/15/15):")
 for name, data in [("Training", train_df), ("Validation", val_df), ("Test", test_df)]:
     print(f"{name}: {data['id'].nunique()} respondents, " f"{len(data)} rows")
+
+
+# Training-only counts, b4 imputation
+missing_table = pd.DataFrame({
+    "Missing Count": train_df[feature_cols].isna().sum(),
+    "Missing (%)": (
+        train_df[feature_cols].isna().mean() * 100
+    ).round(2)
+})
+
+missing_table.index = short_names
+
+print("\nMissing Values in Training Data:")
+print(missing_table.to_string())
+
 
 
 # 2) Compare missingness across sport labels
@@ -139,10 +152,7 @@ for feature, name in zip(feature_cols, short_names):
 
     # Summary table
     missingness_results.append({"Feature": name, "Baseball (%)": missing_rates.get("Baseball", 0), "Basketball (%)": missing_rates.get("Basketball", 0), 
-                                "Soccer (%)": missing_rates.get("Soccer", 0),
-        "p-value": p_value,
-        "Result": result
-    })
+                                "Soccer (%)": missing_rates.get("Soccer", 0), "p-value": p_value, "Result": result})
 # Summary table for missingness by sport
 missingness_table = pd.DataFrame(missingness_results)
 
