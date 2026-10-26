@@ -19,4 +19,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: compiled-pdf
-          path: project_proposal/csc311_project_report.pdf
+          path: csc311_project_report.pdf
