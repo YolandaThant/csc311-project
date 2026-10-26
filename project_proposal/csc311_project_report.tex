@@ -27,7 +27,7 @@
 \setlength{\headheight}{14.49998pt}
 \fancyhf{}
 \fancyhead[L]{CSC311 Project Report}
-\fancyhead[R]{Group Members}
+\fancyhead[R]{Y. Thant, K. Hemmati, S. Tanoto}
 \fancyfoot[C]{\thepage}
 
 % ---------- Captions & Lists ----------
@@ -88,10 +88,10 @@
     {\Large {Project Report} \par}
     \vspace{1cm}
 
-    {\large \textit{Project Title} \par}
+    {\large \textit{Sport Attitudes and Analytics} \par}
     \vspace{3cm}
 
-    {\large Submitted by \par}
+    {\large Submitted by Yolanda Thant}
 
     \vspace{0.5cm}
     {\large Group Number}
@@ -120,166 +120,50 @@
 
 \section{Data Exploration}\label{sec:data-exploration}
 
-\textbf{Input Features.} In the dataset, each row is a respondent's answers about one sport, along with a sport label (Baseball, Basketball, or Soccer).
-There are 12 features per response with one numerical, three Likert, three categorical multi-select, and five text-based. These are summarized in (Table~\ref{tab:features}).
-The \texttt{ID} column is not used as a feature because it is an arbitrary identifier that carries no generalizable information, and test respondents will have IDs the model has never seen.
+\textbf{Data \& Features.} Each row is one respondent's answers about one sport, and the label is the sport (Baseball, Basketball, Soccer). The 870 rows come from 290 respondents, each appearing once per sport, with 12 features (Table~\ref{tab:features}). \texttt{ID} is dropped since it is an arbitrary identifier appearing once per label with no generalizable signal, and test IDs are unseen.
 
-\textbf{Data Splitting.} We split the 290 respondents 70/15/15 at random: train on 203 respondents (609 rows), validation with 43 respondents (129 rows) and test with 44 respondents (132 rows).
-This split is important as we perform all training on the majority of data, select models and tune hyperparameters on the validation set, and evaluate the model's performance on the test set.
-We choose to split by respondent ID because each person answered for all three target sports and their answers across their responses are influenced by their intuitions and experiences.
-A row-level split could place the same person in both training and validation which can lead to the model learning and validating on the same style of response which may inflate the accuracy.
-After splitting the data, all data-dependent exploration and preprocessing decisions are based only on training set to prevent overfitting to evaluation data so we can provide unbiased estimates of model performance on unseen data.
+\textbf{Data Splitting \& Class Balance} We split the 290 respondents 70/15/15 at random into train (203 respondents, 609 rows), validation (43, 129 rows) and test (44, 132 rows) sets. A row-level split would put the same person in train and validation and inflate accuracy, which is why we split by respondent. All exploration, imputation values, and scaling statistics come from the training split only and are applied unchanged to validation and test. Validation is used only for tuning and model choice, and our test split only for the final evaluation. Each sport has exactly 290 rows (33.3\%), preserved by the respondent-level split (203/43/44 per class), so resampling and class weights are unnecessary.
 
-\textbf{Feature Distributions.}
-For numerical features, we look at summary statistics (eg.mean, standard deviation, skew). For categorial features, we examine the histogram distribution and clustering.
-For text features, we look at common responses and clean the data to account for misspellings or formatting differences.
-The findings decide how to preprocess each feature and which models are suitable. Notably, we examine features that take the same value for most or all respondents to check if rare values do not carry high predictive power.
-If not, we consider removing these features as they are not powerful predictors. We also test for highly correlated feature pairs as they can carry the same information and split weights in a linear regression causing overconfident predictions.
-We consider combining pairs, removing one, or using regularization.
+\begin{table}[t]
+    \centering\footnotesize
+    \begin{tabular}{@{}p{3cm}p{2cm}p{2cm}p{8cm}@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Type} & \textbf{Missing} & \textbf{Missing-value Handling $\rightarrow$ Encoding} \\
+        \midrule
+        (1) Ease of Entry & Numeric (0--10) & 7 (0.8\%) & median (5.5) $\rightarrow$ standardized \\
+        (2--4) Strategy, Injury Risk, Individual Brilliance & 5-level Likert & 7--8 (0.8\%-0.92\%) & mode (``Agree'') $\rightarrow$ ordinal 1--5, standardized (one-hot compared on validation) \\
+        (5--7) Location, Seasons, Music & Multi-select & 7 (0.8\%) & ``Unknown'' option $\rightarrow$ multi-hot \\
+        (8) Food/Drink & Text & 28 (3.22\%) & ``No Response'' + missing flag $\rightarrow$ TF-IDF \\
+        (9) Colour & Text & 13 (1.49\%) & ``No Response'' $\rightarrow$ normalized category / TF-IDF \\
+        (10) Song & Text & 91 (10.46\%) & ``No Response'' + missing flag $\rightarrow$ TF-IDF \\
+        (11) Feeling & Text & 10 (1.15\%) & ``No Response'' $\rightarrow$ TF-IDF / keyword flags \\
+        (12) Willingness to Pay & Text (amount) & 17 (1.95\%) & unparseable $\rightarrow$ missing, training median $\rightarrow$ parsed number, standardized \\
+        \bottomrule
+    \end{tabular}
+    \caption{Features, training-set missing counts, and preprocessing (all statistics from training split).}
+    \label{tab:features}
+\end{table}
 
-\textbf{Class Imbalance.} We are not concerned about class imbalance as our data has equal amounts of data for each sport (exactly 290 entries) and our respondent-level split maintains balance in the training, validation, and test sets.
+\textbf{Feature Distributions \& Predictive Features.} We compared each feature across sports (Figure~\ref{fig:eda}) on the training split. Baseball has lower Ease of Entry and lower median Injury Risk, and differs from Basketball in Location, Seasons and Music selection rates, so we expect Location, Ease of Entry and Injury Risk to be predictive features. Free-text answers are diverse so evidence is spread across many sparse words rather than any single answer.
 
-\textbf{Missing Values}
-The dataset contains missing values in the form of null values, empty strings, empty lists, and common placeholders such as "N/A", "None", and "-". We transform these into a consistent missing-value marker.
-As shown in \hyperref[tab:missing_values]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_values}}}}, Song had the highest missing rate (10.46\%),
-followed by Food/Drink (3.22\%). All remaining features had missing rates below 2\%.
+\textbf{Missing Values.} We first normalized every missing form (null, empty string or list, ``N/A'', ``none'', ``-''; case-insensitive, trimmed) to one marker. Missing rates are low (${\le}2\%$) except Song (10.46\%) and Food/Drink (3.22\%). The cause is unverifiable (skipping questions, unsure, or no association with the sport), but missingness may itself be predictive. We tested whether missingness relates to the label using per-sport missing rates of a binary indicator, with a chi-square test on the training split. Song (Baseball 15.3\%, Basketball 10.8\%, Soccer 3.9\%; $p=0.0006$) and Food/Drink (2.0\%, 5.9\%, 0.5\%; $p=0.003$) are significantly associated with the label, so their missingness is itself predictive. Other features had expected counts too small to test. We keep all rows (the dataset is small) and impute as in Table~\ref{tab:features}: median/mode for numeric/ordinal features, ``Unknown''/``No Response'' categories where absence may be meaningful, and missing flags for Food/Drink and Song. Imputation values come from the training split only, since validation or test data would leak information.
 
-Missing values may occur because of respondents skipping questions, being unsure how to answer, or not associating a particular response with the sport.
+\textbf{Outliers.} The IQR rule on Ease of Entry gives overall bounds $[-0.5, 11.5]$ and flags nothing. Per sport it flags 7 Baseball ratings (five 9s, two 10s; bounds $[0,8]$) and 1 each for Basketball and Soccer. All lie within the valid 0--10 scale and plausibly reflect differences in perception, so we choose to retain them. The Likert features contain only the five valid categories. Free text has formatting inconsistencies (``Beer''/``beer'', ``Waka Waka''/``Waka Waka by Shakira'', ``100''/``\$100''), resolved by normalizing formatting. We choose to retain rare text answers. Willingness to Pay is also normalized from text to numerical values with fixed rules (eg. removing currency symbols, writing numbers out in digits, taking midpoints of ranges, etc.).
 
-We cannot determine the reason for missingness from the data but, to determine whether a missing value is related to the sport label, we created a binary indicator for each feature, where 1 indicates a missing value and 0 indicates
-an observed value. Using only the training split, we compared missing-value percentages across the label classes and perform a chi-square test of independence. In \hyperref[tab:missing_by_sport]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_by_sport}}}},
-Food/Drink (p = 0.002824) and Song (p = 0.000648) showed evidence of an association between missing values and the sport label with remaining features not reliably able to be interpreted.
-Song had a higher missing rate for Baseball (15.27\%) than for Soccer (3.94\%), suggesting that missing values themselves may provide useful predictive information.
+\textbf{Feature Engineering \& Scaling.} Multi-select answers are multi-hot encoded (one binary column per option). Likert answers are ordinal-encoded (1--5) so they preserve ordering but since they assume equal spacing, we compare them with one-hot on validation. Text features use TF-IDF, $\mathrm{TF}(t,d)\cdot[\log\frac{N+1}{\mathrm{DF}(t)+1}+1]$, which weight words that are distinctive across responses heavier. It suits our data because most answers are unique strings, so exact-match categories would be useless while shared words (``beer'') still carry signal. The vocabulary is learned on the training split, capped with \texttt{min\_df} and \texttt{max\_features}. Numeric features are standardized with training means and standard deviations, since dollar amounts would otherwise dominate Likert differences in distance-based and gradient-trained regularized models. Multi-hot and TF-IDF columns are left unscaled.
 
-To handle missing values we choose to avoid removing observations. Instead for the numerical feature, we imputed missing values using the training set media, since it is less sensitive to extreme values than mean.
-For the ordinal Likert features, we'll use the mode to preserve the original response categories.
-For the multi-select categorical features, missing values were assigned as a separate "Unknown" category.
-For text features, we replaced missing values with a consistent "No Response" placeholder.
-Since missingness in Food/Drink and Song may be associated with the sport label, we will create binary missingness indicators to retain predictive information.
-
-\textbf{Outliers} For numerical features, we use IQR and we flag values < Q1 - 1.5IQR or > Q3 + 1.5IQR. For 'Ease of Entry' we found no ratings fell outside these bounds.
-For categorical and open-ended features, we observed response frequencies and unique values to identify potentially inconsistent responses. The three Likert features contained only
-the 5 expected response categories. Open-ended features had many unique responses in Food/Drink and Song, but responses appearing only once weren't automatically considered outliers.
-
-We choose to only remove observations that are inconsistent with the question being asked, but we will otherwise correct for and retain responses that are reasonable and may have predictive power.
-We will standardize formatting for capitalization, numerical input style, and whitespace, and we will consider grouping semantically equivalent responses.
-
-\textbf{Feature Engineering} We use multi-hot encoding to covert responses from multi-select categorical features into a numerical feature.
-In vector representations, we encode a binary feature 1 for selected options and a 0 for unselected options.
-Although multi-hot encoding no longer assumes an order among the categories, it increases the dataset's dimensionality
-for each response.
-
-We can convert the Likert-scale responses to features by modeling them as ordinal values or one-hot encoded categories.
-Our dataset has 3 Likert-scale questions, Strategy, Injury Risk, and Individual Brilliance, with using 5 oredered response categories: Strongly disagree, Disagree, Neutral, Agree, Strongly agree.
-Ordinal encoding assigns a numerical value to each response based on its order, so 1 through 5 from Strongly disagree to Strongly agree. It preserves natural ordering of responses and only uses
-1 feature per question, which is computationally efficient. However, some models may interpret these numerical difference as equally spaced, since the difference between Disagree 2 and Neutral 3
-is treated as same numerical distance as the difference between Agree 4 and Strongly agree 5. For one-hot encoding, it creates 5 binary features, 1 for each response category, and fills in the entry
-for the correct class as 1 and 0 everywhere else. Although this avoids having equal numerical distances, it doesn't retain the ordering between each category and increases the number of features, which
-increases model complexity. For our dataset, we plan to compare both encoding approaches during model development. Ordinal encoding may be more efficient for models that can benefit from ordering, while
-one-hot encoding can be preferrable for models where we can avoid assumptions and distances. This performance will be evaluated using validation set.
-
-'Willingness to Pay' asks respondents how much they're willing to pay. Although the questions asks for an amount, some responses contain text, currency symbols, and in different formats.
-We observed responses including "100", "\$100", "5k", "\$200-\$300", and "Thirty dollars". We'll standardize the text by removing whitespace and identifying currency symbols. We then extract numerical
-amounts, convert abbreviations like "5k" to 5000, written numbers "Thirty dollars" to 30, and ranges "\$200-\$300" to midpoint 250.
-However, some responses require interpreting their context rather than just extracting amounts. A respondent mentioned "Depends on the game, a big final \$1000 A normal but good game \$200", while
-another stated "I wouldnt pay for this sport as I don't enjoy it". In this case, we'll extract the amount associated with a typical game, provided that the context is sufficiently clear and
-our rules are applied correctly. We'll represent the latter as 0. For responses like "1 to 10 scale i will choose 2 since im a person that enjoy watching sports online", we'll represent it as
-unparsable sicne it's unrelated to ticekt prices and ambiguous to interpret. Unparsable responses will be treated as missing numerical values. Responses with different currencies will be converted to CAD.
-
-Our dataset has 5 free-text response features: Food/Drink, Color, Song, Feeling, and Willingness to Pay. There are lots of spelling variations, different expressions
-of similar ideas, and different lengths. An approach is to apply text normalization by standardizing capitalization, whitespace, and equivalent expressions before applying categorical encoding.
-This is helpful for Color and Feeling as it has shorter responses. For longer ones, we can use Bags-of-Words or Term Frequency-Inverse Document Frequency (TF-IDF).
-BoW reprsents text using word counts, while TF-IDF assigns weights based on how frequently words appear within responses and across the dataset. We can also create keyword-based features,
-like binary indicators for whether a response contains words like "bored" or "excited." For Willingness to Pay, we plan to use numerical parsing to extract monetary amounts in different text formats.
-
-TF-IDF is a technique that converts text into numerical feature vectors by assigning weights to words based on how important they are to different responses.
-
-Term Frequency (TF) measures how frequently a word appears within a response:
-
-\[\operatorname{TF}(t,d)=\frac{\text{Number of occurrences of }t\text{ in }d}{\text{Total number of words in }d}\]
-
-where t = A word and d = A response.
-
-Inverse Document Frequency (IDF) measures how uncommon a word is across all training responses:
-
-\[\operatorname{IDF}(t)=\log\left(\frac{N+1}{\operatorname{DF}(t)+1}\right)+1\]
-
-where N = Total number of training responses and DF(t) = Number of responses containing t.
-
-Final weight \[\operatorname{TF-IDF}(t,d)=\operatorname{TF}(t,d)\times\operatorname{IDF}(t).\]
-
-A numerical vector for each response, with 1 feature for each word in the learned vocabulary.
-
-For instance, in \hyperref[tab:food_drink_examples]{\textbf{\textcolor{blue}{Table~\ref*{tab:food_drink_examples}}}}, the word "and" appears in all 3 responses, so it has low IDF. "beer" appears in 2 responses and recevies a higher IDF weight.
-We'll consider TF-IDF for Food/Drink, Color, Song, and Feeling featurees since these respondents provide their own answers, which contain different wording, vocabulary, and length. However, TF-IDF doesn't get direct relationship with different responses with simiar meanings.
-To address this, we can normalize equivalent texts before vectorizing and limit the vocabulary size using parameters like min\_df and max\_features.
-
-Since TF-IDF uses a fixed vocabulary learned from training data, we can consider a word taht appears during prediction
-but wasn't encountered in the training split as an out-of-vocabulary (OOV) word. In TF-IDF, we'd be ignoring unseen words rather than
-add new features at prediction time.
-For instance, assume our TF-IDF vectorizer these words in training data: beer, fried chicken, poutine, pizza. At prediction time, a new response is beer and BBQ.
-The vectorizer only recognizes beer since BBQ isn't in training.
-If a response contains only new, unseen words, its TF-IDF vector would contain all 0s, indicating that no information from taht response is captured by vectorizer.
-To mitigate this, we'll consider text normalization to capture similarities between unfamiliar words already observed during training, but we can't guarantee every new word
-will be recognized.
-
-After encoding, $1100 / 300 \approx 3.667$ indicates that we have approximately 3.667 features per training example. Since there are more featuers than examples,
-this introduces overfitting risk, where a complex model may learn patterns specific to the training data rather than generalizing on new, unseen exmaples.
-This is relevant to our free-text features, since TF-IDF can generate features corresponding to words taht appear in a few responses.
-We'd prefer multinomial logsitic regression with L2 regularizer since logistic regression can handle high dimensionality and can predict our 3 sport classes.
-L2 regularizer penalizes large coefficients, reduce overfitting, and model's habit of relying heavily on individual features.
-
-\textbf{Feature Scaling}
-Standardization, also known as Z-score normalization, transforms a numerical feature by subtracting its mean and dividing by standard deviation, with mean=0 and standard deviation=1.
-\[z = \frac{x-\mu}{\sigma}\]
-Mix-max scaling transforms a numerical feature into a specific range [0,1] using its min and max values.
-\[x' = \frac{x-x_{\min}}{x_{\max}-x_{\min}}\]
-In \hyperref[tab:feature_scales]{\textbf{\textcolor{blue}{Table~\ref*{tab:feature_scales}}}}, we see that our encoded features have different numerical ranges.
-Feature scaling is important since features with larger numerical values may have disproportionate influence on models that rely on distance calculations.
-For instance, a \$100 difference in Willingness to Pay could dominate a difference of 1 in Likert-scale response when calculating Euclidean distance, although it's not informative for predicting the sport.
-
-kNN relies on distance calculations, convergence efficiency in softmax regression trained using gradient descent is affected by feature scales, and L2 regularization penalizes squared magnitudes of model coefficients. These three
-models are thus affected by feature scaling. Scaling can correct for larger scales dominating distance calculations, can improve the efficiency of convergence and standardizes the coefficients needed in L2 regularization.
-On the other hand, decision trees and random forest are not affected by feature scales as these models make predictions using threshold splits, and they depend on the feature value orders instead
-of numerical scales. Lastly, the effect of feature scaling on Naive Bayes depends on the variant. Standardization introducing negative values wouldn't be suitable, since this model is designed for non-negative features.
-
-We should only use the training split to compute mean and standard deviation, then use those same values to standardize the training, validation, and test splits.
-Calculating this on validation or test splits would lead to an overly optimistic evaluation of model performance and wouldn't preserve data leakage.
-
-\textbf{Which Features Are Predictive}
-We can examine the relationship between a Likert-scale or numeric feature and sport label by comparing their distributions based on the sports.
-For each feature, we'll calculate the mean, median, and standard deviation within each class and visualize them using boxplots. A feature may be predictive if its values
-largely differ between classes.
-
-For multi-select features, Location, Seasons,and Music, we can compare the percentage of respondents choosing each option within each sport.
-For free-text features, Food/Drink, Color, Song, and Feeling, we can use text normalization and compare word frequencies across the 3 classes.
-We can also use TF-DIF to determine which terms get higher average weights within each sport. If a certain word appears more frequently in
-one sport than the other, it may be useful predictive information.
-
-If we did this analysis on validation or test splits, then our results may influence our feature selection, preprocessing decisions, and model choices.
-This would also lead to data leakage since we're now giving information to influence model development. We use training split to identify potential
-predictive featuers, validation split to compare models and tune hyperparameters, and test split for final evaluation.
-
-Using standardized mean difference, we have \[S=\frac{|\mu_1-\mu_2|}{\sigma_{\text{within}}}\].
-For means 3.5 and 3.8 and standard deviation = 1.2, we have S = 0.25. Since the mean difference, 0.3, is smaller than the standard deviation=1.2, this indicates
-an overlap between the 2 classes and that it may not be useful to predict which class the response belongs to.
-For means 2.1 and 4.3 and standard deviation = 0.6, we have $S \approx 3.667$. In this case, the mean difference, around 2.2, is larger than standard deviation=0.6,
-this indicates the 2 classes don't overlap, and it may be useful to predict which class the response belongs to.
-
-Decision trees and random forests. Decision trees split observations at a threshold, so if the classes separate well at that threshold, even a shallow decision tree may perform well.
-Random forests combine multiple decision trees and helps capture additional relationships between features.
-
-Decision trees, random forests, and other non-linear feature transforms.
-Since this is a non-linear relationship, we can use a decision tree and random forest to capture this pattern at different thresholds.
-
-Multinomial Naive Bayes and multinomial logistic regression.
-We can use Multinomial Naive Bayes for wordcount features since it uses different words' frequency to predict which sport a response belongs to. Instead of relying on a single word, it considers
-multiple words and how often they appear in responses associated with the sport.
-Multinomial logistic regresion assigns a weight to each word for each sport, so words that are more useful for identifying a particular sport receives larget weights, and the model combines these
-weights to make a prediction. It also helps prevent overfitting.
-
-We expect Location, Color, Ease of Entry, and Injury Risk to be most predictive features. Barplots show large
-differences across sports: Baseball vs Basketball in Indoor facility, Winter, and Hip hop/rap.
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.24\textwidth]{plots/Ease_of_Entry_boxplot.png}\hfill
+    \includegraphics[width=0.24\textwidth]{plots/Strategy_boxplot.png}\hfill
+    \includegraphics[width=0.24\textwidth]{plots/Injury_Risk_boxplot.png}\hfill
+    \includegraphics[width=0.24\textwidth]{plots/Individual_Brilliance_boxplot.png}\\[2pt]
+    \includegraphics[width=0.32\textwidth]{plots/Locationbarplot.png}\hfill
+    \includegraphics[width=0.32\textwidth]{plots/Seasonsbarplot.png}\hfill
+    \includegraphics[width=0.32\textwidth]{plots/Musicbarplot.png}
+    \caption{Training-split distributions by sport. Top: boxplots of Ease of Entry, Strategy, Injury Risk, Individual Brilliance. Bottom: share of respondents selecting each Location, Seasons and Music.}
+    \label{fig:eda}
+\end{figure}
 
 \section{Methodology}\label{sec:methodology}
 As previously stated, our dataset consists of 3 observations from each of our 290 respondents, which totals up to 870 observations. We have split the data into 3 separate sets:
@@ -419,301 +303,301 @@ We will then evaluate the final selected model on the unseen test set, which wil
 %\bibliographystyle{plain}
 %\bibliography{references}
 
-\newpage
-\appendix
-% Extra space between the subtitle groups and between the questions in the appendices.
-\setlist[enumerate,1]{itemsep=1em}
-\setlist[enumerate,2]{itemsep=0.6em}
-% ==================================================
-% Appendix: guiding questions for Data Exploration
-% ==================================================
-\section{Appendix}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{8cm}p{5cm}@{}}
-        \toprule
-        \textbf{Feature} & \textbf{Type}\\
-        \midrule
-        (1) Ease of Entry & Numeric (0-10) \\
-        (2) Strategy, (3) Injury Risk, (4) Individual Brilliance & Categorical (5-level Likert)\\
-        (5) Location, (6) Seasons, (7) Music & Categorical (multi-select)\\
-        (8) Food/drink, (9) Colour, (10) Song, (11) Feeling, (12) Willingness to Pay & Text\\
-        \bottomrule
-    \end{tabular}
-    \caption{Input Features}
-    \label{tab:features}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{5.5cm}rr@{}}
-        \toprule
-        \textbf{Feature} & \textbf{Missing Count} & \textbf{Missing (\%)} \\
-        \midrule
-        (1) Ease of Entry & 7 & 0.80 \\
-        (2) Strategy & 8 & 0.92 \\
-        (3) Injury Risk & 7 & 0.80 \\
-        (4) Individual Brilliance & 8 & 0.92 \\
-        (5) Location & 7 & 0.80 \\
-        (6) Seasons & 7 & 0.80 \\
-        (7) Music & 7 & 0.80 \\
-        (8) Food/Drink & 28 & 3.22 \\
-        (9) Colour & 13 & 1.49 \\
-        (10) Song & 91 & 10.46 \\
-        (11) Feeling & 10 & 1.15 \\
-        (12) Willingness to Pay & 17 & 1.95 \\
-        \bottomrule
-    \end{tabular}
-    \caption{Missing Values in the Raw Dataset}
-    \label{tab:missing_values}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{3.6cm}rrrp{3.3cm}@{}}
-        \toprule
-        \textbf{Feature} & \textbf{Baseball (\%)} & \textbf{Basketball (\%)} & \textbf{Soccer (\%)} & \textbf{Chi-square Result} \\
-        \midrule
-        (1) Ease of Entry & 0.99 & 0.99 & 0.49 & Small expected counts \\
-        (2) Strategy & 0.99 & 1.48 & 0.49 & Small expected counts \\
-        (3) Injury Risk & 0.99 & 0.99 & 0.49 & Small expected counts \\
-        (4) Individual Brilliance & 0.99 & 1.48 & 0.49 & Small expected counts \\
-        (5) Location & 0.99 & 0.99 & 0.49 & Small expected counts \\
-        (6) Seasons & 0.99 & 0.99 & 0.49 & Small expected counts \\
-        (7) Music & 0.99 & 0.99 & 0.49 & Small expected counts \\
-        (8) Food/Drink & 1.97 & 5.91 & 0.49 & $p = 0.002824$ \\
-        (9) Colour & 2.46 & 1.48 & 0.99 & Small expected counts \\
-        (10) Song & 15.27 & 10.84 & 3.94 & $p = 0.000648$ \\
-        (11) Feeling & 1.48 & 0.99 & 0.49 & Small expected counts \\
-        (12) Willingness to Pay & 2.46 & 1.97 & 1.48 & Small expected counts \\
-        \bottomrule
-    \end{tabular}
-    \caption{Missing-Value Percentages by Sport and Chi-Square Test Results (Training Data)}
-    \label{tab:missing_by_sport}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{5.5cm}p{3.5cm}@{}}
-        \toprule
-        \textbf{Feature} & \textbf{Imputation Value} \\
-        \midrule
-        (1) Ease of Entry & 5.5 \\
-        (2) Strategy & Agree \\
-        (3) Injury Risk & Agree \\
-        (4) Individual Brilliance & Agree \\
-        \bottomrule
-    \end{tabular}
-    \caption{Training-Set Imputation Values}
-    \label{tab:imputation_values}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}lrrrrrr@{}}
-        \toprule
-        \textbf{Group} & \textbf{Q1} & \textbf{Q3} &
-        \textbf{IQR} & \textbf{Lower Bound} &
-        \textbf{Upper Bound} & \textbf{Outliers} \\
-        \midrule
-        Overall & 4.0 & 7.0 & 3.0 & -0.5 & 11.5 & 0 \\
-        Baseball & 3.0 & 5.0 & 2.0 & 0.0 & 8.0 & 7 \\
-        Basketball & 5.0 & 8.0 & 3.0 & 0.5 & 12.5 & 1 \\
-        Soccer & 5.0 & 8.0 & 3.0 & 0.5 & 12.5 & 1 \\
-        \bottomrule
-    \end{tabular}
-    \caption{IQR-Based Outlier Analysis for Ease of Entry (Training Data)}
-    \label{tab:iqr_outliers}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{4.2cm}rrr@{}}
-        \toprule
-        \textbf{Feature} & \textbf{Non-Missing} &
-        \textbf{Unique} & \textbf{Appearing Once} \\
-        \midrule
-        Food/Drink & 589 & 455 & 409 \\
-        Colour & 602 & 151 & 120 \\
-        Song & 550 & 397 & 341 \\
-        Feeling & 601 & 355 & 300 \\
-        Willingness to Pay & 596 & 239 & 161 \\
-        \bottomrule
-    \end{tabular}
-    \caption{Open-Ended Response Exploration (Training Data)}
-    \label{tab:open_ended_responses}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \scriptsize
-    \begin{tabular}{@{}p{5.5cm}p{5.5cm}p{2.5cm}@{}}
-        \toprule
-        \textbf{Original Response} &
-        \textbf{Parsing Method} &
-        \textbf{Numerical Value} \\
-        \midrule
-        \texttt{100} &
-        Direct conversion & 100 \\
-
-        \texttt{\$100} &
-        Remove currency symbol & 100 \\
-
-        \texttt{100 dollar} &
-        Remove currency word & 100 \\
-
-        \texttt{Around \$80.} &
-        Extract approximate amount & 80 \\
-
-        \texttt{5k} &
-        Interpret \texttt{k} as $\times 1000$ & 5000 \\
-
-        \texttt{\$200-\$300} &
-        Take midpoint of range & 250 \\
-
-        \texttt{\$50--\$100 CAD} &
-        Take midpoint of range & 75 \\
-
-        \texttt{Thirty dollars} &
-        Convert written number to digits & 30 \\
-
-        \texttt{1.00 \texteuro} &
-        Identify currency and convert to a common currency &
-        Requires conversion \\
-
-        \texttt{Depends on the game, a big final \$1000.
-        A normal but good game \$200} &
-        Extract both amounts; use \$200 as the typical
-        ticket price & 200 \\
-
-        \texttt{I wouldnt pay for this sport as I don't enjoy it} &
-        Interpret explicit unwillingness to pay as zero & 0 \\
-
-        \texttt{1 to 10 scale i will put a 2 as the ticket price is too high and i prefer to watch it online instead of in person.} &
-        Number refers to a rating, not a monetary amount &
-        Unparseable \\
-
-        \texttt{1 to 10 scale I will choose 2 since I enjoy
-        watching sports online} &
-        Number refers to a rating, not a monetary amount &
-        Unparseable \\
-
-        \texttt{1 to 10 scale probably 1} &
-        Number refers to a rating, not a monetary amount &
-        Unparseable \\
-        \bottomrule
-    \end{tabular}
-    \caption{Examples of Parsing Willingness-to-Pay Responses}
-    \label{tab:wtp_parsing}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{4.5cm}p{6.5cm}@{}}
-        \toprule
-        \textbf{Feature} & \textbf{Proposed Representation} \\
-        \midrule
-        (8) Food/Drink & TF-IDF \\
-        (9) Colour & Normalized categorical encoding or TF-IDF \\
-        (10) Song & TF-IDF \\
-        (11) Feeling & TF-IDF or keyword-based features \\
-        (12) Willingness to Pay & Parsed numerical amount \\
-        \bottomrule
-    \end{tabular}
-    \caption{Proposed Representations for Open-Ended Features}
-    \label{tab:text_features}
-\end{table}
-
-\begin{table}[h]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{2.5cm}p{5.5cm}@{}}
-        \toprule
-        \textbf{Response} & \textbf{Text} \\
-        \midrule
-        1 & beer and barbecue \\
-        2 & cola and fried chicken \\
-        3 & chips and beer \\
-        \bottomrule
-    \end{tabular}
-    \caption{Example Food/Drink Responses}
-    \label{tab:food_drink_examples}
-\end{table}
-
-\begin{table}[H]
-    \centering
-    \footnotesize
-    \begin{tabular}{@{}p{3.5cm}p{5cm}p{4cm}@{}}
-        \toprule
-        \textbf{Feature Type} & \textbf{Example} & \textbf{Typical Values} \\
-        \midrule
-        Likert-scale & Strategy, Injury Risk & 1--5 after ordinal encoding \\
-        Multi-hot encoded & Location, Seasons, Music & 0 or 1 \\
-        Word counts & Food/Drink, Song, Feeling & 0, 1, 2, 3, \ldots \\
-        Numerical & Ease of Entry & 0--10 \\
-        Parsed numerical & Willingness to Pay & 0, 50, 100, 200, \ldots \\
-        \bottomrule
-    \end{tabular}
-    \caption{Feature Types and Value Ranges After Encoding}
-    \label{tab:feature_scales}
-\end{table}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Ease_of_Entry_boxplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:ease_of_entry}
-\end{figure}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Individual_Brilliance_boxplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:individual_brilliance}
-\end{figure}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Injury_Risk_boxplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:injury_risk}
-\end{figure}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Strategy_boxplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:strategy}
-\end{figure}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Locationbarplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:location}
-\end{figure}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Musicbarplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:music}
-\end{figure}
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.75\textwidth]{plots/Seasonsbarplot.png}
-    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
-    \label{fig:seasons}
-\end{figure}
+%\newpage
+%\appendix
+%% Extra space between the subtitle groups and between the questions in the appendices.
+%\setlist[enumerate,1]{itemsep=1em}
+%\setlist[enumerate,2]{itemsep=0.6em}
+%% ==================================================
+%% Appendix: guiding questions for Data Exploration
+%% ==================================================
+%\section{Appendix}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{8cm}p{5cm}@{}}
+%        \toprule
+%        \textbf{Feature} & \textbf{Type}\\
+%        \midrule
+%        (1) Ease of Entry & Numeric (0-10) \\
+%        (2) Strategy, (3) Injury Risk, (4) Individual Brilliance & Categorical (5-level Likert)\\
+%        (5) Location, (6) Seasons, (7) Music & Categorical (multi-select)\\
+%        (8) Food/drink, (9) Colour, (10) Song, (11) Feeling, (12) Willingness to Pay & Text\\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Input Features}
+%    \label{tab:features}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{5.5cm}rr@{}}
+%        \toprule
+%        \textbf{Feature} & \textbf{Missing Count} & \textbf{Missing (\%)} \\
+%        \midrule
+%        (1) Ease of Entry & 7 & 0.80 \\
+%        (2) Strategy & 8 & 0.92 \\
+%        (3) Injury Risk & 7 & 0.80 \\
+%        (4) Individual Brilliance & 8 & 0.92 \\
+%        (5) Location & 7 & 0.80 \\
+%        (6) Seasons & 7 & 0.80 \\
+%        (7) Music & 7 & 0.80 \\
+%        (8) Food/Drink & 28 & 3.22 \\
+%        (9) Colour & 13 & 1.49 \\
+%        (10) Song & 91 & 10.46 \\
+%        (11) Feeling & 10 & 1.15 \\
+%        (12) Willingness to Pay & 17 & 1.95 \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Missing Values in the Raw Dataset}
+%    \label{tab:missing_values}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{3.6cm}rrrp{3.3cm}@{}}
+%        \toprule
+%        \textbf{Feature} & \textbf{Baseball (\%)} & \textbf{Basketball (\%)} & \textbf{Soccer (\%)} & \textbf{Chi-square Result} \\
+%        \midrule
+%        (1) Ease of Entry & 0.99 & 0.99 & 0.49 & Small expected counts \\
+%        (2) Strategy & 0.99 & 1.48 & 0.49 & Small expected counts \\
+%        (3) Injury Risk & 0.99 & 0.99 & 0.49 & Small expected counts \\
+%        (4) Individual Brilliance & 0.99 & 1.48 & 0.49 & Small expected counts \\
+%        (5) Location & 0.99 & 0.99 & 0.49 & Small expected counts \\
+%        (6) Seasons & 0.99 & 0.99 & 0.49 & Small expected counts \\
+%        (7) Music & 0.99 & 0.99 & 0.49 & Small expected counts \\
+%        (8) Food/Drink & 1.97 & 5.91 & 0.49 & $p = 0.002824$ \\
+%        (9) Colour & 2.46 & 1.48 & 0.99 & Small expected counts \\
+%        (10) Song & 15.27 & 10.84 & 3.94 & $p = 0.000648$ \\
+%        (11) Feeling & 1.48 & 0.99 & 0.49 & Small expected counts \\
+%        (12) Willingness to Pay & 2.46 & 1.97 & 1.48 & Small expected counts \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Missing-Value Percentages by Sport and Chi-Square Test Results (Training Data)}
+%    \label{tab:missing_by_sport}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{5.5cm}p{3.5cm}@{}}
+%        \toprule
+%        \textbf{Feature} & \textbf{Imputation Value} \\
+%        \midrule
+%        (1) Ease of Entry & 5.5 \\
+%        (2) Strategy & Agree \\
+%        (3) Injury Risk & Agree \\
+%        (4) Individual Brilliance & Agree \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Training-Set Imputation Values}
+%    \label{tab:imputation_values}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}lrrrrrr@{}}
+%        \toprule
+%        \textbf{Group} & \textbf{Q1} & \textbf{Q3} &
+%        \textbf{IQR} & \textbf{Lower Bound} &
+%        \textbf{Upper Bound} & \textbf{Outliers} \\
+%        \midrule
+%        Overall & 4.0 & 7.0 & 3.0 & -0.5 & 11.5 & 0 \\
+%        Baseball & 3.0 & 5.0 & 2.0 & 0.0 & 8.0 & 7 \\
+%        Basketball & 5.0 & 8.0 & 3.0 & 0.5 & 12.5 & 1 \\
+%        Soccer & 5.0 & 8.0 & 3.0 & 0.5 & 12.5 & 1 \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{IQR-Based Outlier Analysis for Ease of Entry (Training Data)}
+%    \label{tab:iqr_outliers}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{4.2cm}rrr@{}}
+%        \toprule
+%        \textbf{Feature} & \textbf{Non-Missing} &
+%        \textbf{Unique} & \textbf{Appearing Once} \\
+%        \midrule
+%        Food/Drink & 589 & 455 & 409 \\
+%        Colour & 602 & 151 & 120 \\
+%        Song & 550 & 397 & 341 \\
+%        Feeling & 601 & 355 & 300 \\
+%        Willingness to Pay & 596 & 239 & 161 \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Open-Ended Response Exploration (Training Data)}
+%    \label{tab:open_ended_responses}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \scriptsize
+%    \begin{tabular}{@{}p{5.5cm}p{5.5cm}p{2.5cm}@{}}
+%        \toprule
+%        \textbf{Original Response} &
+%        \textbf{Parsing Method} &
+%        \textbf{Numerical Value} \\
+%        \midrule
+%        \texttt{100} &
+%        Direct conversion & 100 \\
+%
+%        \texttt{\$100} &
+%        Remove currency symbol & 100 \\
+%
+%        \texttt{100 dollar} &
+%        Remove currency word & 100 \\
+%
+%        \texttt{Around \$80.} &
+%        Extract approximate amount & 80 \\
+%
+%        \texttt{5k} &
+%        Interpret \texttt{k} as $\times 1000$ & 5000 \\
+%
+%        \texttt{\$200-\$300} &
+%        Take midpoint of range & 250 \\
+%
+%        \texttt{\$50--\$100 CAD} &
+%        Take midpoint of range & 75 \\
+%
+%        \texttt{Thirty dollars} &
+%        Convert written number to digits & 30 \\
+%
+%        \texttt{1.00 \texteuro} &
+%        Identify currency and convert to a common currency &
+%        Requires conversion \\
+%
+%        \texttt{Depends on the game, a big final \$1000.
+%        A normal but good game \$200} &
+%        Extract both amounts; use \$200 as the typical
+%        ticket price & 200 \\
+%
+%        \texttt{I wouldnt pay for this sport as I don't enjoy it} &
+%        Interpret explicit unwillingness to pay as zero & 0 \\
+%
+%        \texttt{1 to 10 scale i will put a 2 as the ticket price is too high and i prefer to watch it online instead of in person.} &
+%        Number refers to a rating, not a monetary amount &
+%        Unparseable \\
+%
+%        \texttt{1 to 10 scale I will choose 2 since I enjoy
+%        watching sports online} &
+%        Number refers to a rating, not a monetary amount &
+%        Unparseable \\
+%
+%        \texttt{1 to 10 scale probably 1} &
+%        Number refers to a rating, not a monetary amount &
+%        Unparseable \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Examples of Parsing Willingness-to-Pay Responses}
+%    \label{tab:wtp_parsing}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{4.5cm}p{6.5cm}@{}}
+%        \toprule
+%        \textbf{Feature} & \textbf{Proposed Representation} \\
+%        \midrule
+%        (8) Food/Drink & TF-IDF \\
+%        (9) Colour & Normalized categorical encoding or TF-IDF \\
+%        (10) Song & TF-IDF \\
+%        (11) Feeling & TF-IDF or keyword-based features \\
+%        (12) Willingness to Pay & Parsed numerical amount \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Proposed Representations for Open-Ended Features}
+%    \label{tab:text_features}
+%\end{table}
+%
+%\begin{table}[h]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{2.5cm}p{5.5cm}@{}}
+%        \toprule
+%        \textbf{Response} & \textbf{Text} \\
+%        \midrule
+%        1 & beer and barbecue \\
+%        2 & cola and fried chicken \\
+%        3 & chips and beer \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Example Food/Drink Responses}
+%    \label{tab:food_drink_examples}
+%\end{table}
+%
+%\begin{table}[H]
+%    \centering
+%    \footnotesize
+%    \begin{tabular}{@{}p{3.5cm}p{5cm}p{4cm}@{}}
+%        \toprule
+%        \textbf{Feature Type} & \textbf{Example} & \textbf{Typical Values} \\
+%        \midrule
+%        Likert-scale & Strategy, Injury Risk & 1--5 after ordinal encoding \\
+%        Multi-hot encoded & Location, Seasons, Music & 0 or 1 \\
+%        Word counts & Food/Drink, Song, Feeling & 0, 1, 2, 3, \ldots \\
+%        Numerical & Ease of Entry & 0--10 \\
+%        Parsed numerical & Willingness to Pay & 0, 50, 100, 200, \ldots \\
+%        \bottomrule
+%    \end{tabular}
+%    \caption{Feature Types and Value Ranges After Encoding}
+%    \label{tab:feature_scales}
+%\end{table}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Ease_of_Entry_boxplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:ease_of_entry}
+%\end{figure}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Individual_Brilliance_boxplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:individual_brilliance}
+%\end{figure}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Injury_Risk_boxplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:injury_risk}
+%\end{figure}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Strategy_boxplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:strategy}
+%\end{figure}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Locationbarplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:location}
+%\end{figure}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Musicbarplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:music}
+%\end{figure}
+%
+%\begin{figure}[H]
+%    \centering
+%    \includegraphics[width=0.75\textwidth]{plots/Seasonsbarplot.png}
+%    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
+%    \label{fig:seasons}
+%\end{figure}
 %\section{Guiding Questions for Data Exploration}\label{app:data-exploration}
 %
 %These questions support Section~\ref{sec:data-exploration}. Work through them in order, and record your answers for our dataset in that section rather than here. This appendix is part of the template instructions, so comment it out before you submit, as you do with the rest of the instructions.
