@@ -120,16 +120,16 @@
 
 \section{Data Exploration}\label{sec:data-exploration}
 
-\textbf{Input Features.} In the given data, each row is one respondent's answers about one sport, and the label is the sport (Baseball, Basketball, or Soccer). The 870 rows come
-from 290 respondents, each appearing three times, once per sport. There are 12 features (Table~\ref{tab:features}). The \texttt{ID} column is not used as a feature because it is
-an arbitrary identifier that appears once with each label, carries no generalizable information, and test respondents will have IDs the model has never seen.
+\textbf{Input Features.} In the data, each row is a respondent's answers about one sport, and the label is the sport (Baseball, Basketball, or Soccer).
+There are 12 features (Table~\ref{tab:features}) per answer. The \texttt{ID} column is not used as a feature because it is
+an arbitrary identifier that carries no generalizable information, and test respondents will have IDs the model has never seen.
 
 \begin{table}[h]
     \centering
     \footnotesize
-    \begin{tabular}{@{}p{4.6cm}p{3.4cm}p{6.6cm}@{}}
+    \begin{tabular}{@{}p{7cm}p{5cm}p@{}}
         \toprule
-        \textbf{Feature} & \textbf{Type} & \textbf{Planned treatment} \\
+        \textbf{Feature} & \textbf{Type}\\
         \midrule
         (1) Ease of Entry & Numeric (0-10) \\
         (2) Strategy, (3) Injury Risk, (4) Individual Brilliance & Categorical (5-level Likert)\\
@@ -142,41 +142,30 @@ an arbitrary identifier that appears once with each label, carries no generaliza
 \end{table}
 
 \textbf{Data Splitting.} We split the 290 respondents 70/15/15 at random: train on 203 respondents (609 rows), validation with 43 respondents (129 rows) and test with 44 respondents (132 rows).
-This split is performed so we can
-
-We choose to split by respondent ID because each person answered for all three target sports and their answers across their responses are influenced by their intuitions and experiences. A row-level split could place
-the same person in both training and validation which can lead to the model learning and validating on the same style of response which may inflate the accuracy.
-We first perform an initial audit of the raw dataset to identify missing values and inconsistencies
-using fixed, rule-based checked. After splitting the data, all data-dependent exploration and preprocessing
-decisions are based only on training set. Any parameters learned during preprocessing, such as imputation values, feature scaling statistics,
-or text vocabularies, are fitted using the training data and then applied consistently to the validation and test sets.
-Holding out a test set gives an unbiased estimate of performance on new, unseen data.
-The validation set is used to tune hyperparameters and choose between models.
-All exploration uses the training split only; the validation and test sets
-were set aside before any statistic was computed so they cannot influence feature
-decisions.
+This split is important as we perform all training on the majority of data, select models and tune hyperparameters on the validation set, and evaluate the model's performance on the test set.
+We choose to split by respondent ID because each person answered for all three target sports and their answers across their responses are influenced by their intuitions and experiences.
+A row-level split could place the same person in both training and validation which can lead to the model learning and validating on the same style of response which may inflate the accuracy.
+After splitting the data, all data-dependent exploration and preprocessing decisions are based only on training set to prevent overfitting to evaluation data so we can provide unbiased estimates of model performance on unseen data.
 
 \textbf{Feature Distributions.}
-For numerical features, we look at summary statistics (eg.mean and standard deviation) as well as the skew and attainment of extreme values. For categorial features, we
-examine the histogram distribution and the clustering of answers. For text features, we look at common responses and clean the data to account for misspellings or slight
-deviations from the same general response. The findings decide how to preprocess each feature and which models are suitable.
+For numerical features, we look at summary statistics (eg.mean, standard deviation, skew). For categorial features, we examine the histogram distribution and clustering.
+For text features, we look at common responses and clean the data to account for misspellings or formatting differences.
+The findings decide how to preprocess each feature and which models are suitable.
 
-Features that take the same value for most or all respondents are worth finding because they carry almost no information. If nearly everyone answers the same way, the feature
-cannot differentiate among the classes. It is important to check if rare values for these types of features have high predictive power to decide whether the feature is useful
-or if it should be removed.
+Features that take the same value for most or all respondents are worth finding because they carry almost no information in differentiating between classes,
+and we can consider removing them if their rare values do not carry high predictive power.
 
-To test highly correlated features we compute the correlation between each pair of features on the training split. We use the Pearson correlation for numeric features and the Spearman
-coefficient for ordinal Likert answers. A correlation matrix or heatmap can be used to identify pairs that are highly correlated. These pairs can cause trouble because they can be redundant by
-essentially carrying the same information, they can skew the ability to interpret the weights of a linear regression because the model may split the weights among them, and it can cause the model to
-be overconfident in predictions. The pairs can either be combined, one can be removed, or regularization can be used.
+To test highly correlated features we compute the correlation between each pair of features on the training split using relevant coefficients or heatmaps/matrices.
+Correlated pairs can cause trouble because they may carry the same information and a linear regression model may split the weights among them causing overconfident predictions.
+The pairs can either be combined, one can be removed, or regularization can be used.
 
 \textbf{Class Imbalance.} Class imbalance means some label classes have far fewer examples, so a model can score high accuracy by favouring the majority class while failing on the minority ones.
 Our data does not have this issue as each sport has exactly 290 rows (33.3\%), and the respondent-level split keeps it balanced (203/203/203 train, 43/43/43 validation, 44/44/44 test).
 Techniques like resampling and using class weights are therefore unnecessary, and a random guess scores about 33.3\%, which is our baseline. We assume the instructor-compiled test set is also roughly balanced.
 
 \textbf{Missing Values}
-We first examined the raw dataset for missing values by standardizing null values, empty strings, empty lists, and common placeholders such as "N/A", "None", and "-" into a consistent missing-value marker.
-This process was case-insensitive and accounted for surrounding whitespace. As shown in \hyperref[tab:missing_values]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_values}}}}, Song had the highest missing rate (10.46\%),
+The dataset contains missing values in the form of null values, empty strings, empty lists, and common placeholders such as "N/A", "None", and "-". We transform these into a consistent missing-value marker.
+As shown in \hyperref[tab:missing_values]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_values}}}}, Song had the highest missing rate (10.46\%),
 followed by Food/Drink (3.22\%). All remaining features had missing rates below 2\%.
 
 \begin{table}[h]
@@ -206,17 +195,14 @@ followed by Food/Drink (3.22\%). All remaining features had missing rates below 
 
 Missing values may occur because of respondents skipping questions, being unsure how to answer, or not associating a particular response with the sport.
 For instance, the relatively high missing rate for Song may reflect respondents being unable to think of a song associated with the sport, while missing
-Food/Drink responses may indicate that no particular food or drink came to mind. Since these are open-ended questions, they may also require more effort to answer
-than numerical or multiple-choice questions. However, we can't determine the exact reasons for missingness from the observed data alone. This distinction is important
-since not associating a song with a sport may carry different information from accidentally leaving the question unanswered.
+Food/Drink responses may indicate that no particular food or drink came to mind. Since these are open-ended questions, they may also require more effort to answer.
+However, we can't determine the exact reasons for missingness from the observed data alone, and we cannot conclude if they did not have an answer or if they accidentally left it unanswered.
 
 To determine whether a missing value is related to the sport label, we created a binary indicator for each feature, where 1 indicates a missing value and 0 indicates
-an observed value. Using only the training split, we compared missing-value percentages across Baseball, Basketball, and Soccer and performed a chi-square test of independence
-where the expected cell counts were sufficiently large. In \hyperref[tab:missing_by_sport]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_by_sport}}}}, Food/Drink (p = 0.002824) and Song (p = 0.000648) showed evidence of an association between missing vlaues and the sport label.
+an observed value. Using only the training split, we compared missing-value percentages across the label classes and perform a chi-square test of independence
+where the expected cell counts are sufficiently large. In \hyperref[tab:missing_by_sport]{\textbf{\textcolor{blue}{Table~\ref*{tab:missing_by_sport}}}}, Food/Drink (p = 0.002824) and Song (p = 0.000648) showed evidence of an association between missing vlaues and the sport label.
 Song had a higher missing rate for Baseball (15.27\%) than for Soccer (3.94\%), suggesting that missing values themselves may provide useful predictive information.
-For the remaining features, the expected cell counts were too small to reliably interpret the chi-square approximation. Since each respondent provided answers for all 3 sports,
-these results are exploratory and don't fully satisfy the independence assumption of the chi-square test. We'll consider preserving these missing value indicators' usefulness during model validation.
-
+For the remaining features, the expected cell counts were too small to reliably interpret the chi-square approximation.
 \begin{table}[h]
     \centering
     \footnotesize
@@ -243,29 +229,18 @@ these results are exploratory and don't fully satisfy the independence assumptio
 \end{table}
 
 Common strategies to handle missing values include removing observations with missing values, imputing missing values, or treating missinginess as a separate category.
-Although removing observations is also an option, it reduces the amount of training data, and since our dataset is relatively small, we'd prefer
-imputation or treating missingness as a separate category rather than removing them. For text features, we could replace missing with a placeholder such as "Unknown" or "No Response."
-Another approach is to create a binary missingingess indicator to preserve information about whether a value was originally missing.
-
-For numerical features such as 'Ease of Entry,' we could use the mean or median, while for categorical features such as 'Strategy' or 'Injury Risk',
-we could use the mode. However, imputation may distort the original feature distribution or introduce bias if missingness is systematic.
+Removing observations reduces the amount of training data so we prefer imputation or treating missingness as a separate category rather than removing them.
+Imputation may distort the original feature distribution or introduce bias if missingness is systematic. We can also create a binary missingingess indicator to preserve information about whether a value was originally missing.
 Treating missingness as a separate category is more appropriate when the absence of a response may have meaning for open-ended features like 'Song' or 'Food/Drink'.
-We could also include a binary missingness indicator when missing values appear to be associated with the sport label. Since our dataset is relatively small,
-we'd prefer approaches that preserve observations, with imputation parameters estimated only from the training split.
 
-To preent data leakage, all data-dependent imputation values were calculated exclusively from the training split. The validation and test sets are meant to represent new, unseen data, so using
-their distributions to determine imputation values allows information from these sets to influence preprocessing. This may also lead to overly optimistic performance estimates and make it harder to assess whether
-the model generalizes well to new data. Instead, we should calculate the median using only the training set and apply that same value to the training, validation, and test sets.
+Imputation should only be done on the training data to prevent data leakage. The validation and test sets are meant to represent new, unseen data, so using
+their distributions to determine imputation values allows information from these sets to influence preprocessing and model generalization performance.
 
-Based on these considerations, we adopted the following preprocessing decisions.
-For the numerical feature 'Ease of Entry,' we imputed missing values using training set median, since it's less sensitive to extreme values than mean.
-For the ordinal Likert features (Strategy, Injury Risk, and Individual Brilliance), we'll use the mode to preserve the original response categories.
-For the multi-select categorical features (Location, Seasons, and Music), missing values were assigned as a separate "Unknown" category rather than assuming that
-no options were selected. For the open-ended text features (Food/Drink, Colour, Song, Feeling, and Willingness to Pay), we replaced missing values with a consistent "No Response" placeholder.
-
-Our exploratory analysis suggested that missingness in Food/Drink and Song may be associated with the sport label. We created binary missingness indicators
-for these 2 features, identifying 17 missing Food/Drink responses and 61 missing Song responses in the training split. Given the relatively small dataset, we'll retain all observations rather than dropping rows.
-All data-dependent imputation values were estimated using only training split and applied consistently to validation and test sets. After preprocessing, no missing values remained in any of the 3 splits.
+For the numerical feature, we imputed missing values using training set median, since it's less sensitive to extreme values than mean.
+For the ordinal Likert features, we'll use the mode to preserve the original response categories.
+For the multi-select categorical features, missing values were assigned as a separate "Unknown" category.
+For text features, we replaced missing values with a consistent "No Response" placeholder.
+Since missingness in Food/Drink and Song may be associated with the sport label, we will create binary missingness indicators to retain predictive information.
 
 \begin{table}[h]
     \centering
@@ -600,26 +575,18 @@ If we did this analysis on validation or test splits, then our results may influ
 This would also lead to data leakage since we're now giving information to influence model development. We use training split to identify potential
 predictive featuers, validation split to compare models and tune hyperparameters, and test split for final evaluation.
 
-(d) How can you delete whether a feature is worth keeping by comparing the difference in mean feature values between classes with the spread of feature values
-within a class? Consider a Likert-scale feature on a scale of 1 to 5. Is the feature worth keeping if two classes have means 3.5 and 3.8 while the standard deviation of answers
-within a class is 1.2? What about if two classes have means 2.1 and 4.3 while the standard deviation of answers within a class is 0.6?
-
 Using standardized mean difference, we have \[S=\frac{|\mu_1-\mu_2|}{\sigma_{\text{within}}}\].
 For means 3.5 and 3.8 and standard deviation = 1.2, we have S = 0.25. Since the mean difference, 0.3, is smaller than the standard deviation=1.2, this indicates
 an overlap between the 2 classes and that it may not be useful to predict which class the response belongs to.
 For means 2.1 and 4.3 and standard deviation = 0.6, we have $S \approx 3.667$. In this case, the mean difference, around 2.2, is larger than standard deviation=0.6,
 this indicates the 2 classes don't overlap, and it may be useful to predict which class the response belongs to.
 
-(e) What does the shape of the relationship tell you about which model families to try? Consider the three scenarios below. Discuss the model families you would try for each one.
-i. The classes separate well along one feature at a threshold.
 Decision trees and random forests. Decision trees split observations at a threshold, so if the classes separate well at that threshold, even a shallow decision tree may perform well.
 Random forests combine multiple decision trees and helps capture additional relationships between features.
 
-ii. The middle values of a Likert feature belong to one class while both extremes belong to another.
 Decision trees, random forests, and other non-linear feature transforms.
 Since this is a non-linear relationship, we can use a decision tree and random forest to capture this pattern at different thresholds.
 
-iii. After vectorizing the free-text responses, you have several hundred wordcount features. No single word separates the classes, but each word in a response carries a small amount of evidence.
 Multinomial Naive Bayes and multinomial logistic regression.
 We can use Multinomial Naive Bayes for wordcount features since it uses different words' frequency to predict which sport a response belongs to. Instead of relying on a single word, it considers
 multiple words and how often they appear in responses associated with the sport.
@@ -628,7 +595,6 @@ weights to make a prediction. It also helps prevent overfitting.
 
 We expect Location, Color, Ease of Entry, and Injury Risk to be most predictive features. Barplots show large
 differences across sports: Baseball vs Basketball in Indoor facility, Winter, and Hip hop/rap.
-Ease of Entry and Injury Risk boxplots for Baseball also show lower median ratings.
 
 \section{Methodology}\label{sec:methodology}
 1. Choosing Model Families
@@ -645,27 +611,27 @@ For softmax regression, we can combine Color, Music, and Ease of Entry with clas
 For decision tree, the barplots show large percentage differences across the 3 sports. Majority respondents chose Basketball over Baseball for indoor facility,
 so we can use these binary features to split the threshold.
 
-\section{Methodology}\label{sec:methodology}
-
-This section of your report should be at most 3 pages.
-
-The goal of the Methodology step is to describe how you trained, tuned, and evaluated your models in enough detail that a reader could reproduce your results.
-
-Present the three model families you used and explain why each one suits the dataset, drawing on what you found during data exploration. Do not jump straight to a deep network, because a simpler model may perform just as well and is easier to interpret.
-
-Make sure to describe how you trained each model so that your results can be reproduced. State the optimizer (e.g., SGD or Adam), the learning rate schedule if you used one, and any regularization or early stopping. Briefly name the libraries you used and describe any custom code you wrote.
-
-Explain how you split the data into training and validation sets, or how you applied cross-validation, so that the reader can trust your comparisons. Tune hyperparameters on a validation set that is separate from the training data. Never use the test set for training, feature engineering, or tuning.
-
-Summarize your hyperparameter tuning by stating which hyperparameters you varied, how you chose the values to try, and which metric you used to compare them. An exhaustive search is not required, but you should show that your choices are reasonable.
-
-Be sure to tune every model family before you compare them. Choosing the best model using default hyperparameters and then tuning only that model is unfair to the other models, which might improve just as much with tuning. This was the most common mistake we saw when grading reports in previous semesters.
-
-Describe the evaluation metrics you used and justify each one. Report at least one metric beyond accuracy, such as precision, recall, or F1, because accuracy alone can hide poor performance on one of the classes. Make sure every table and plot has appropriate labels and an explanation of what it shows.
-
-Optionally, you may describe any additional techniques you tried, such as feature engineering, clustering, or PCA.
-
-Appendix~\ref{app:methodology} gives a list of guiding questions to work through before you write this section.
+%\section{Methodology}\label{sec:methodology}
+%
+%This section of your report should be at most 3 pages.
+%
+%The goal of the Methodology step is to describe how you trained, tuned, and evaluated your models in enough detail that a reader could reproduce your results.
+%
+%Present the three model families you used and explain why each one suits the dataset, drawing on what you found during data exploration. Do not jump straight to a deep network, because a simpler model may perform just as well and is easier to interpret.
+%
+%Make sure to describe how you trained each model so that your results can be reproduced. State the optimizer (e.g., SGD or Adam), the learning rate schedule if you used one, and any regularization or early stopping. Briefly name the libraries you used and describe any custom code you wrote.
+%
+%Explain how you split the data into training and validation sets, or how you applied cross-validation, so that the reader can trust your comparisons. Tune hyperparameters on a validation set that is separate from the training data. Never use the test set for training, feature engineering, or tuning.
+%
+%Summarize your hyperparameter tuning by stating which hyperparameters you varied, how you chose the values to try, and which metric you used to compare them. An exhaustive search is not required, but you should show that your choices are reasonable.
+%
+%Be sure to tune every model family before you compare them. Choosing the best model using default hyperparameters and then tuning only that model is unfair to the other models, which might improve just as much with tuning. This was the most common mistake we saw when grading reports in previous semesters.
+%
+%Describe the evaluation metrics you used and justify each one. Report at least one metric beyond accuracy, such as precision, recall, or F1, because accuracy alone can hide poor performance on one of the classes. Make sure every table and plot has appropriate labels and an explanation of what it shows.
+%
+%Optionally, you may describe any additional techniques you tried, such as feature engineering, clustering, or PCA.
+%
+%Appendix~\ref{app:methodology} gives a list of guiding questions to work through before you write this section.
 
 % ===========================================
 % 5. Results
