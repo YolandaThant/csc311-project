@@ -1,0 +1,22 @@
+name: Compile LaTeX to PDF
+on: 
+  push:
+    branches: [ "main", "master" ] # Triggers on pushes to your main branches
+
+jobs:
+  build_latex:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Git repository
+        uses: actions/checkout@v4
+
+      - name: Compile LaTeX document
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: csc311_project_report_template.tex 
+
+      - name: Upload PDF file
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-pdf
+          path: project_proposal.pdf 
