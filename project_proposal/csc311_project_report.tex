@@ -282,20 +282,87 @@ We expect Location, Color, Ease of Entry, and Injury Risk to be most predictive 
 differences across sports: Baseball vs Basketball in Indoor facility, Winter, and Hip hop/rap.
 
 \section{Methodology}\label{sec:methodology}
-1. Choosing Model Families
-(a) Based on the size of the data set, should we consider fine-tuning a large language model or starting with simpler models? What are some advantages and disadvantages of each approach?
-We'll start with a simpler model due to our small dataset: 70 observations from 290 respondents, and 609 observations from 203 respndents in training split. Sicne each respondent contributes
-to 3 observations, the number of independent respondent-level information is limited.
+As previously stated, our dataset consists of 3 observations from each of our 290 respondents, which totals up to 870 observations. We have split the data into 3 separate sets:
 
-Most features in our dataset can be represented numercially through ordinal encoding, multi-hot encoding, and text vectorization, and we can use softmax regression, decision trees,
-and Naive Bayes models. They're also more computationally efficient, requires less traiing data, and easier to interpret. But a trade-off is that they may not capture non-linear
-relationships between wording similarities in free-text responses. For this case, we can fine-tune an LLM to capture meaning and context of free-text responses. But this is harder to interpret and could overfit.
+\begin{itemize}
+    \item Training set: 609 observations from 203 respondents
+    \item Validation set: 129 observations from 43 respondents
+    \item Test set: 132 observations from 44 respondents
+\end{itemize}
 
-(b) Which findings from your data exploration would support choosing softmax regression? Which findings would support choosing a decision tree instead?
-For softmax regression, we can combine Color, Music, and Ease of Entry with class specific weights and is also beneficial for dimensionality.
-For decision tree, the barplots show large percentage differences across the 3 sports. Majority respondents chose Basketball over Baseball for indoor facility,
-so we can use these binary features to split the threshold.
+Since each respondent contributes to 3 observations, the number of independent respondent-level information is limited. Most features in our dataset can be represented numerically through ordinal encoding, multi-hot encoding, and text vectorization. Given that and the relatively small dataset size, we would like to compare three model families as candidates:
 
+\begin{itemize}
+    \item Decision trees: this model partition training data into subgroups based on feature values, assigning predictions according to the majority class in each leaf
+    \item Softmax Regression: this model predicts the probability of each sport category which supports multiclass classification
+    \item Multinomial Naive Bayes: this model estimates class probabilities using feature counts or values and predicts the class with the highest estimated probability.
+\end{itemize}
+
+We choose these models over other model families because they are more computationally efficient, require less training data, and easier to interpret. But a trade-off is that they may not capture non-linear relationships between wording similarities in free-text responses. For this case, we can fine-tune an LLM to capture meaning and context of free-text responses. But this is harder to interpret and could overfit.
+
+We will be building these models in Python with the aid of the library scikit-learn, providing us pre-built models: DecisionTreeClassifier, LogisticRegression, MultinomialNB, as well as evaluation metrics such as accuracy\_score and f1\_score.
+
+To start training our model, we will be exploring the following hyperparameters:
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|p{0.20\textwidth}|p{0.22\textwidth}|p{0.32\textwidth}|p{0.18\textwidth}|}
+\hline
+Model & Hyperparameter & Definition & Range of values \\
+\hline
+Decision Tree & \texttt{criterion} & Quality measure of split & Entropy, gini \\
+\hline
+ & \texttt{max\_depth} & Stops splitting when tree reaches maximum depth & 1, 2, 5, 10 ,15 \\
+\hline
+ & \texttt{min\_samples\_leaf} & The minimum number of observation required in each leaf node & 1, 5, 10 \\
+\hline
+ & \texttt{min\_samples\_split} & A node must at least have this much number of observations to split & 2 ,5,10, 20 \\
+\hline
+Softmax Regression & C & Controls strength of L2 regularization & 0.01, 0.1, 1, 10, 100 \\
+\hline
+Multinomial Naive Bayes & \texttt{alpha} & Controls smoothing & 0.01, 0.1, 0.5, 1, 2, 5 \\
+\hline
+\end{tabular}
+\end{table}
+
+We selected these hyperparameter ranges for our decision tree model to explore different levels of model complexity while keeping the search computationally manageable given our dataset size:
+
+\begin{itemize}
+    \item Criterion: we will compare Gini and entropy as the splitting criteria. As both measure the impurity of the categorization at a node. The greedy algorithm splits nodes in a way that reduces impurity, hence subgroups are created with more concentrated labelled categories. Gini measures the likelihood of incorrect classification based on the node's class distribution, while entropy measures uncertainty in the class distribution. We will compare both criteria using validation performance rather than assuming one will perform better
+    \item Max\_depth: a range of 1 to 15 would allow the model to explore validation performance on a shallow tree (which may underfit by missing useful patterns) and also a deeper tree (which may overfit the training data)
+    \item Min\_samples\_leaf: values of 1, 5,10 offers a range of values with smaller values allowing the tree to capture more specific patterns, while larger values encourage simpler trees and may reduce overfitting
+    \item Min\_samples\_split: values of 2, 5, 10, 20 also provide a range of values where larger values restrict the number of splits and can help prevent the tree from learning patterns specific to the training data
+    \item C: We test values from 0.01 to 100 to explore different strengths of L2 regularization. Smaller values of C apply stronger regularization and constrain model complexity, while larger values apply weaker regularization and allow the model to fit the training data more closely.
+    \item alpha: We test values from 0.01 to 5 to investigate different levels of smoothing. Smaller values apply less smoothing, while larger values reduce the influence of rare or unseen features
+\end{itemize}
+
+There are a few scoring metrics that can be used to evaluate a model’s performance, particularly when comparing model families or hyperparameter combination:
+
+\begin{itemize}
+    \item Accuracy represents the proportion of observations the model classifies correctly
+    \item Precision measures how often the model is correct when predicting a particular sport
+    \item Recall measures the proportion of observations belonging to that sport that the model manages to find
+    \item F1-score represents the model’s ability to balance precision and recall
+\end{itemize}
+
+Since this is a three-class classification problem, we will use macro-F1 as out primary evaluation metric and accuracy as a secondary metric. Although our dataset is balanced across the three sport categories, accuracy alone does not show how well the model performs on each individual category. Macro-F1 considers both precision and recall for each sport and gives all three categories equal weight when averaging their F1-scores, as opposed to Weighted-F1 where each sport category is assigned different weights hence a category might dominate the score. This allows us to evaluate whether the model performs consistently across Baseball, Basketball, and Soccer. We will use accuracy as a secondary metric to measure overall classification performance.
+
+In summary, our workflow is as follows. Hyperparameter tuning must be performed independently for each model and for every model:
+
+\begin{enumerate}
+    \item For every hyperparameter permutation, fit the model on the training set
+    \item Run trained model on validation set to collect the predicted target values
+    \item Calculate accuracy and macro-F1 by comparing the predicted target values against the true target values in the validation set.
+    \item Compare the hyperparameter combinations based on macro-F1, using accuracy as a secondary metric, and select the configuration with the highest macro-F1 score.
+\end{enumerate}
+
+Note that if a model achieves its best validation performance at the greatest provided-range value of a hyperparameter tested, we may investigate greater values to determine whether performance improves further. We will use validation dataset, rather than test or train dataset, to guide any expansion of the hyperparameter search.
+
+After selecting the hyperparameters using validation performance, we will compare the best models from each model family based on macro-F1, using accuracy as a secondary metric, and select the final model.
+
+We will then evaluate the final selected model on the unseen test set, which will not be used for further model selection or hyperparameter tuning to prevent overfitting to the test set and an overly optimistic estimate of generalization performance. We may retrain the selected model on the combined training and validation sets before testing, allowing it to learn from more observations and potentially improve generalization. The trade-off is that the validation set can no longer be used to independently evaluate this retrained model. We will preserve the test set for the final evaluation.
 %\section{Methodology}\label{sec:methodology}
 %
 %This section of your report should be at most 3 pages.
