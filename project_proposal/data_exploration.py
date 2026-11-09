@@ -7,7 +7,6 @@ import os
 os.makedirs("plots", exist_ok=True)
 from collections import Counter
 import numpy as np
-import pandas as pd
 import matplotlib.pyplot as plt
 
 # Load raw dataset
