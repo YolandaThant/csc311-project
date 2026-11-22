@@ -4,7 +4,9 @@ Specify and implement experiments for 3 model families, training/optimization, r
 
 from preprocessing import load_split, build_preprocessor
 
-import pandas as pd 
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
 
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.tree import DecisionTreeClassifier 
@@ -31,7 +33,7 @@ tree_encoder = build_preprocessor("tree")
 
 r_dt = [] 
 criterions = ["entropy", "gini"]
-max_depths = [1, 5, 10, 15]
+max_depths = [1, 5, 10, 15, 20, 25, 30]
 min_samples_split = [2, 5, 10, 20]
 min_samples_leaf = [1, 5, 10] 
 
@@ -92,7 +94,7 @@ print(r_dt_df.to_string(index=False))
 softmax_encoder = build_preprocessor("softmax")
 
 r_sm = [] 
-Cs = [0.01, 0.1, 1.0, 10.0, 100.0] 
+Cs = [0.01, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0,  1.1, 1.2, 1.5, 2.0, 3.0, 10.0, 100.0] 
 max_iter = [100, 500, 1000, 2000] 
 
 for C_val in Cs: 
@@ -142,8 +144,8 @@ print(r_sm_df.to_string(index=False))
 # Naive Bayes
 nb_encoder = build_preprocessor("naive_bayes")
 
-r_nb = [] 
-alpha_values = [0.01, 0.1, 0.5, 1.0, 2.0, 5.0] 
+r_nb = []
+alpha_values = [0.01, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 2.0, 5.0] 
 for alpha_value in alpha_values:
     fold_scores = []
     
@@ -180,10 +182,6 @@ best_nb_params = {
 print(r_nb_df.to_string(index=False)) 
 
 
-
-
-
-
 X_train_tree = tree_encoder.fit_transform(train)
 X_val_tree = tree_encoder.transform(val)
 
@@ -200,8 +198,6 @@ best_dt = DecisionTreeClassifier(
     min_samples_leaf=best_dt_params["min_samples_leaf"],
     random_state=42
 ) 
-
-
 
 best_dt.fit(X_train_tree, y_train) 
 dt_pred = best_dt.predict(X_val_tree) 
@@ -238,3 +234,51 @@ comparison = pd.DataFrame({
 print(comparison.to_string(index=False)) 
 
 
+#Confusion Matrix
+cm_dt = confusion_matrix(y_val, dt_pred)
+cm_sm = confusion_matrix(y_val, sm_pred)
+cm_nb = confusion_matrix(y_val, nb_pred)
+
+fig, ax = plt.subplots(1, 3, figsize=(10, 3))
+
+disp = ConfusionMatrixDisplay(confusion_matrix=cm_dt)
+disp.plot(ax=ax[0], cmap='Blues', xticks_rotation=45)
+ax[0].set_title("Decision Tree Classification", fontsize=9)
+
+disp_xgb = ConfusionMatrixDisplay(confusion_matrix=cm_sm)
+disp_xgb.plot(ax=ax[1], cmap='Blues', xticks_rotation=45)
+ax[1].set_title("Softmax Regression Classification", fontsize=9)
+
+disp_xgb = ConfusionMatrixDisplay(confusion_matrix=cm_nb)
+disp_xgb.plot(ax=ax[2], cmap='Blues', xticks_rotation=45)
+ax[2].set_title("Naive Bayes Classification", fontsize=9)
+
+plt.tight_layout()
+plt.show()
+
+
+# MODEL SELECTION
+
+train_val = pd.concat([train, val], ignore_index=True)
+
+X_train_val = train_val.drop(columns=["id", "label"])
+y_train_val = train_val["label"]
+
+X_test = test.drop(columns=["id", "label"])
+y_test = test["label"]
+
+encoder = build_preprocessor("naive_bayes")
+
+X_train_val_encoded = encoder.fit_transform(train_val)
+X_test_encoded = encoder.transform(test)
+
+final_model = MultinomialNB(alpha=0.6)
+final_model.fit(X_train_val_encoded, y_train_val)
+
+y_test_pred = final_model.predict(X_test_encoded)
+
+test_accuracy = accuracy_score(y_test, y_test_pred)
+test_f1 = f1_score(y_test, y_test_pred, average="macro")
+
+print("Test Accuracy:", test_accuracy)
+print("Test Macro-F1:", test_f1)
