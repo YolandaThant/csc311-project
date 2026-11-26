@@ -141,23 +141,19 @@ def transform_tfidf(text, column_name):
     Manually reproduce sklearn's TfidfVectorizer transformation.
     """
 
-    vocab = preprocessing[column_name]["vocabulary"]
+    vocab = preprocessing[column_name]["vocab"]
     idf = np.array(preprocessing[column_name]["idf"])
 
     vector = np.zeros(len(vocab))
 
-    # Tokenize text using sklearn's default token pattern
     tokens = re.findall(r"(?u)\b\w\w+\b", str(text).lower())
 
-    # Count each word
     for token in tokens:
         if token in vocab:
             vector[vocab[token]] += 1
 
-    # Apply IDF weighting
     vector *= idf
 
-    # L2 normalization
     norm = np.linalg.norm(vector)
 
     if norm > 0:
@@ -170,20 +166,18 @@ def transform_likert(features):
     Manually reproduce Likert imputation and one-hot encoding.
     """
 
-    statistics = preprocessing["likert"]["imputer_statistics"]
-    categories = preprocessing["likert"]["categories"]
+    stats = preprocessing["likert"]["imputer_stats"]
+    cats = preprocessing["likert"]["cats"]
 
     encoded = []
 
     for i, name in enumerate(LIKERT):
         value = features[name].iloc[0]
 
-        # Replace missing values with training-set imputation statistic
         if pd.isna(value):
-            value = statistics[i]
+            value = stats[i]
 
-        # One-hot encode using the saved categories
-        for category in categories[i]:
+        for category in cats[i]:
             encoded.append(1 if value == category else 0)
 
     return np.array(encoded, dtype=float)
@@ -194,16 +188,12 @@ def transform_features(data):
     expected by the trained Naive Bayes model.
     """
 
-    # Clean the raw survey response
     features = clean_survey_features(data)
 
-    # 1. Multi-select features (24)
     multiselect = transform_multiselect(features)
 
-    # 2. Missing-value flags (2)
     missing_flags = transform_missing_flags(features)
 
-    # 3. TF-IDF features (193 + 66 + 242 + 296)
     text_features = []
 
     for name in TEXT:
@@ -213,10 +203,8 @@ def transform_features(data):
 
     text_features = np.concatenate(text_features)
 
-    # 4. Likert features (15)
     likert = transform_likert(features)
 
-    # Combine everything in training order
     X = np.concatenate([
         multiselect,
         missing_flags,
@@ -237,8 +225,7 @@ def predict(row):
     scores = class_log_prior + X @ feature_log_prob.T
 
     prediction = classes[np.argmax(scores)]
-    print("Feature shape:", X.shape)
-
+    
     return str(prediction)
 
 def predict_all(filename):
