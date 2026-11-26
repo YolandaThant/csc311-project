@@ -4,6 +4,8 @@ Specify and implement experiments for 3 model families, training/optimization, r
 
 from preprocessing import load_split, build_preprocessor
 
+import numpy as np
+import pickle
 import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
@@ -274,6 +276,17 @@ X_test_encoded = encoder.transform(test)
 
 final_model = MultinomialNB(alpha=0.6)
 final_model.fit(X_train_val_encoded, y_train_val)
+
+np.savez(
+    "nb_model.npz",
+    classes=final_model.classes_,
+    class_log_prior=final_model.class_log_prior_,
+    feature_log_prob=final_model.feature_log_prob_
+)
+
+# f = open('nb_classifier.pickle', 'wb')
+# pickle.dump(encoder, f)
+# f.close()
 
 y_test_pred = final_model.predict(X_test_encoded)
 
