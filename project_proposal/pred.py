@@ -141,7 +141,7 @@ def transform_tfidf(text, column_name):
     Manually reproduce sklearn's TfidfVectorizer transformation.
     """
 
-    vocab = preprocessing[column_name]["vocab"]
+    vocab = preprocessing[column_name]["vocabulary"]
     idf = np.array(preprocessing[column_name]["idf"])
 
     vector = np.zeros(len(vocab))
@@ -166,8 +166,8 @@ def transform_likert(features):
     Manually reproduce Likert imputation and one-hot encoding.
     """
 
-    stats = preprocessing["likert"]["imputer_stats"]
-    cats = preprocessing["likert"]["cats"]
+    stats = preprocessing["likert"]["imputer_statistics"]
+    cats = preprocessing["likert"]["categories"]
 
     encoded = []
 
