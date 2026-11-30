@@ -10,6 +10,7 @@
 \usepackage{parskip}         % blank line between paragraphs, no indent
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{amsmath, amssymb}
 \usepackage{siunitx}
 \usepackage[hidelinks]{hyperref}
@@ -17,6 +18,7 @@
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage{float}
+\usepackage{placeins}
 \usepackage{XCharter}
 \usepackage[xcharter]{newtxmath}
 \usepackage[scaled=0.96]{inconsolata}
@@ -36,8 +38,8 @@
 \setlist[enumerate]{noitemsep, topsep=2pt}
 
 % ---------- Helpful macros ----------
-\newcommand{\bestmodel}{\textit{[Best Model Name]}}
-\newcommand{\projacc}{\textbf{[XX.XX\%]}}
+\newcommand{\bestmodel}{Multinomial Naive Bayes}
+\newcommand{\projacc}{\textbf{89.4\%}}
 
 % ---------- Safe figure helper ----------
 \makeatletter
@@ -88,7 +90,7 @@
     {\Large {Project Report} \par}
     \vspace{1cm}
 
-    {\large \textit{Sport Attitudes and Analytics} \par}
+    {\large \textit{Predicting Sports from Survey Attitudes} \par}
     \vspace{3cm}
 
     {\large Submitted by Yolanda Thant}
@@ -105,204 +107,184 @@
 \clearpage
 \setcounter{page}{1}
 
-% ================================================
-% 2. Executive Summary
-% ================================================
-%\section{Executive Summary}
-%
-%TO DO: This section should be at most 1/4 page (1 paragraph).
-%
-%\begin{itemize}
-%  \item Summarize the model families you explored (at least three).
-%  \item State your best-performing model and its projected accuracy.
-%  \item Provide a high-level justification of why this model outperformed the others.
-%\end{itemize}
 
+% ================================================
+% 1. Executive Summary
+% ================================================
+\section{Executive Summary}
+
+Our approach to predicting sports (Baseball, Basketball or Soccer) from survey responses used three model families: a decision tree, L2-regularized softmax regression, and multinomial Naive Bayes (MNB). All three models were tuned with the same respondent-grouped 5-fold cross-validation before being compared on our validation set. Our best model is \bestmodel{} ($\alpha=0.6$), with a cross-validated macro-F1 of $0.918 \pm 0.016$ and a validation accuracy of 93.8\%. We expect an accuracy of \projacc{} on unseen data, the score it achieved on our untouched test split. We attribute its advantage to the structure of our dataset: the most predictive signals come from text and multi-select features that each carry a little evidence, which MNB aggregates efficiently. It also generalized best, with the smallest gap between training and validation accuracy, and it suits a dataset with more features (about 750) than training rows (609). Softmax regression came close to Naive Bayes but with a higher standard deviation, while the decision tree model was prone to overfitting and trailed by about eight percentage points.
+
+% ================================================
+% 2. Data Exploration
+% ================================================
 \section{Data Exploration}\label{sec:data-exploration}
 
-\textbf{Data \& Features.} Each row is one respondent's answers about one sport, and the label is the sport (Baseball, Basketball, Soccer). The 870 rows come from 290 respondents, each appearing once per sport, with 12 features (Table~\ref{tab:features}). \texttt{ID} is dropped since it is an arbitrary identifier appearing once per label with no generalizable signal, and test IDs are unseen.
+\textbf{Data, Splitting \& Class Balance.} The 870 rows are 290 respondents' answers about three sports (the label), with 12 features (Table~\ref{tab:features}). We dropped the arbitrary \texttt{id}, which cannot generalize to new respondents. Because a row-level split could put one person's correlated answers in two splits and inflate accuracy, we split by respondent: with seed 1010165802, the respondents were divided 70/15/15 at random into training (203 respondents, 609 rows), validation (43, 129) and test (44, 132). During exploration and tuning, every statistic and learned preprocessing value (imputation, vocabularies, scaling) came from the training split only. The validation split was used to compare tuned models before joining the final refit, and the test split was used only once, at the end, to estimate performance on unseen data. Every split is perfectly balanced (one row per sport per respondent), so no resampling or class weights were needed.
 
-\textbf{Data Splitting \& Class Balance} We split the 290 respondents 70/15/15 at random into train (203 respondents, 609 rows), validation (43, 129 rows) and test (44, 132 rows) sets, with set seed=1010165802. A row-level split would put the same person in train and validation and inflate accuracy, which is why we split by respondent. All exploration, imputation values, and scaling statistics come from the training split only and are applied unchanged to validation and test. Validation is used only for tuning and model choice, and our test split only for the final evaluation. Each sport has exactly 290 rows (33.3\%), preserved by the respondent-level split (203/43/44 per class), so resampling and class weights are unnecessary.
+
+\textbf{Distributions \& Predictive Features.} We compared each feature across sports on the training split (Figure~\ref{fig:eda}) and treated a feature as useful when its class means differed by at least about one within-class standard deviation (SD). \underline{Numeric/Likert:} Ease of Entry is lower for Baseball (mean 4.1 vs.\ 6.1 Basketball and 6.3 Soccer; SD $\approx$ 2.1), as is Injury Risk (2.9 vs.\ 3.8, 3.8; SD $\approx$ 1.0), while Individual Brilliance is lower for Soccer (2.8 vs.\ 3.8, 3.6). Strategy barely differs across sports (3.5, 3.9, 3.9; SD $\approx$ 0.9), so it is not a strong predictor. Willingness to Pay is also lower for Baseball (median \$50 vs.\ \$150 for both other sports). \underline{Multi-Select:} Some options are nearly sport-specific, e.g.\ Winter (61\% of Basketball answers vs.\ 6--8\%), indoor facility (95\% Basketball vs.\ 25\% Baseball), Latin music (40\% Soccer vs.\ $\le$3.4\%) and country music (30\% Baseball vs.\ $\le$5.4\%). In contrast, Summer (93--95\% of every sport), outdoor public space (87--93\%) and the rare ``unknown'' options ($\le$1\%) are near-constant. We kept them because they do little harm: with near-equal class rates they shift every class's Naive Bayes score equally, L2 shrinks their softmax weights, and decision trees only split on them where impurity drops. \underline{Free Text:} Exact answers rarely repeat (Food/Drink has 460 distinct answers among 592, Song 401 among 548), but individual words differ sharply by sport in all four questions: the songs ``ball game'' (23\% of Baseball answers vs.\ $\le$0.5\%) and ``waka'' (48\% of Soccer vs.\ 0\%), the colours ``orange'' (54\% of Basketball) and ``green'' (50\% of Soccer) vs.\ $\le$5\% elsewhere, and ``hot dogs'' and ``bored'' (31\% and 28\% of Baseball answers vs.\ 6--11\%).
 
 \begin{table}[t]
     \centering\footnotesize
-    \begin{tabular}{@{}p{3cm}p{2cm}p{2cm}p{8cm}@{}}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
         \toprule
-        \textbf{Feature} & \textbf{Type} & \textbf{Missing} & \textbf{Missing-value Handling $\rightarrow$ Encoding} \\
+        \textbf{Feature} & \textbf{Type} & \textbf{Missing (Train)} & \textbf{Missing Values $\rightarrow$ Encoding} \\
         \midrule
-        (1) Ease of Entry & Numeric (0--10) & 5 (0.82\%) & Training median (5.5) $\rightarrow$ numeric; standardized for softmax \\
-        (2--4) Strategy, Injury Risk, Individual Brilliance & 5-level Likert & 5-6 (0.82-0.99\%) & Training mode (``Agree'') $\rightarrow$ ordinal 1--5, standardized (standardized for softmax regression) \\
-        (5--7) Location, Seasons, Music & Multi-select & 5 (0.82\%) & ``Unknown'' option $\rightarrow$ multi-hot \\
-        (8) Food/Drink & Text & 17 (2.79\%) & ``No Response'' + missing flag $\rightarrow$ TF-IDF \\
-        (9) Colour & Text & 10 (1.64\%) & ``No Response'' $\rightarrow$ TF-IDF \\
-        (10) Song & Text & 61 (10.02\%) & ``No Response'' + missing flag $\rightarrow$ TF-IDF \\
-        (11) Feeling & Text & 6 (0.99\%) & ``No Response'' $\rightarrow$ TF-IDF \\
-        (12) Willingness to Pay & Text (amount) & 12 (1.97\%) & unparseable $\rightarrow$ missing, training median $\rightarrow$ parsed number, standardized \\
+        (1) Ease of Entry & Numeric 0--10 & 5 (0.8\%) & Median (5.5); standardized for softmax; unused by NB \\
+        (2--4) Strategy, Injury Risk, Indiv.\ Brilliance & Likert (5) & 5--6 (0.8--1.0\%) & Mode (``Agree'') $\rightarrow$ ordinal (tree), standardized ordinal (softmax), one-hot (NB) \\
+        (5--7) Location, Seasons, Music & Multi-select & 5 (0.8\%) & ``Unknown'' option $\rightarrow$ multi-hot (24 columns) \\
+        (8) Food/Drink; (10) Song & Text & 17 (2.8\%); 61 (10\%) & \texttt{no\_response} + missing flag $\rightarrow$ TF-IDF \\
+        (9) Colour; (11) Feeling & Text & 10 (1.6\%); 6 (1.0\%) & \texttt{no\_response} $\rightarrow$ TF-IDF \\
+        (12) Willingness to Pay & Text (price) & 12 (2.0\%); 48 (7.9\%) parsed & Parsed; unparseable $\rightarrow$ median (\$100), no flag; standardized for softmax; unused by NB \\
         \bottomrule
     \end{tabular}
-    \caption{Features, training-set missing counts, and preprocessing (all statistics from training split).}
+    \caption{Features, training-split missing counts (609 rows) and preprocessing (NB = Naive Bayes).}
     \label{tab:features}
 \end{table}
 
-\textbf{Feature Distributions \& Predictive Features.} We compared each feature across sports (Figure~\ref{fig:eda}) on the training split. Baseball has lower Ease of Entry and lower median Injury Risk, and differs from Basketball in Location, Seasons and Music selection rates, so we expect Location, Ease of Entry and Injury Risk to be predictive features. Free-text answers are diverse so evidence is spread across many sparse words rather than any single answer. Food/Drink had 460 unique responses among 592 observed training responses, while Song had 401 among 548, supporting a word-based representation rather than exact response categories.
-
-\textbf{Missing Values.} We first normalized every missing form (null, empty string or list, ``N/A'', ``none'', ``-''; case-insensitive, trimmed) to one marker. Missing rates are low (${\le}2\%$) except Song (10.02\%) and Food/Drink (2.79\%). The cause is unverifiable (skipping questions, unsure, or no association with the sport), but missingness may itself be predictive. We tested whether missingness relates to the label using per-sport missing rates of a binary indicator, with a chi-square test on the training split. Song (Baseball 15.3\%, Basketball 10.8\%, Soccer 3.9\%; $p=0.0006$) and Food/Drink (2.0\%, 5.9\%, 0.5\%; $p=0.003$) are significantly associated with the label, so their missingness is itself predictive. Other features had expected counts too small to test. We keep all rows (the dataset is small) and impute as in Table~\ref{tab:features}: median/mode for numeric/ordinal features, ``Unknown''/``No Response'' categories where absence may be meaningful, and missing flags for Food/Drink and Song. Imputation values come from the training split only, since validation or test data would leak information.
-
-\textbf{Outliers.} The IQR rule on Ease of Entry gives overall bounds $[-0.5, 11.5]$ and flags nothing. Per sport it flags 7 Baseball ratings (five 9s, two 10s; bounds $[0,8]$) and 1 each for Basketball and Soccer. All lie within the valid 0--10 scale and plausibly reflect differences in perception, so we choose to retain them. The Likert features contain only the five valid categories. Free text has formatting inconsistencies (``Beer''/``beer'', ``Waka Waka''/``Waka Waka by Shakira'', ``100''/``\$100''), resolved by normalizing formatting. We choose to retain rare text answers. Willingness to Pay is also normalized from text to numerical values with fixed rules (eg. removing currency symbols, writing numbers out in digits, taking midpoints of ranges, etc.).
-
-\textbf{Feature Engineering \& Scaling.} Multi-select answers are multi-hot encoded (one binary column per option). Likert answers are ordinal-encoded (1 strongly disagree--5 strongly agree) so they preserve ordering (1 feature/question) but since they assume equal spacing, we compare them with one-hot on validation. Text features use TF-IDF, $\mathrm{TF}(t,d)\cdot[\log\frac{N+1}{\mathrm{DF}(t)+1}+1]$, which weight words that are distinctive across responses heavier. It suits our data because most answers are unique strings, so exact-match categories would be useless while shared words (``beer'') still carry signal. The vocabulary is learned on the training split, capped with \texttt{min\_df} and \texttt{max\_features}. Numeric and ordinal features will be standardized with training means and standard deviations for softmax regression. Decision-tree inputs remain unscaled, and 'Ease of Entry' and 'Willingness to Pay' are excluded from Naive Bayes.
-
 \begin{figure}[t]
     \centering
-    \includegraphics[width=0.24\textwidth]{plots/Ease_of_Entry_boxplot.png}\hfill
-    \includegraphics[width=0.24\textwidth]{plots/Strategy_boxplot.png}\hfill
-    \includegraphics[width=0.24\textwidth]{plots/Injury_Risk_boxplot.png}\hfill
-    \includegraphics[width=0.24\textwidth]{plots/Individual_Brilliance_boxplot.png}\\[2pt]
-    \includegraphics[width=0.32\textwidth]{plots/Locationbarplot.png}\hfill
-    \includegraphics[width=0.32\textwidth]{plots/Seasonsbarplot.png}\hfill
-    \includegraphics[width=0.32\textwidth]{plots/Musicbarplot.png}
-    \caption{Training-split distributions by sport. Top: boxplots of Ease of Entry, Strategy, Injury Risk, Individual Brilliance. Bottom: share of respondents selecting each Location, Seasons and Music.}
+    \includegraphics[width=0.205\textwidth]{plots/Ease_of_Entry_boxplot.png}\hfill
+    \includegraphics[width=0.205\textwidth]{plots/Strategy_boxplot.png}\hfill
+    \includegraphics[width=0.205\textwidth]{plots/Injury_Risk_boxplot.png}\hfill
+    \includegraphics[width=0.205\textwidth]{plots/Individual_Brilliance_boxplot.png}\\[2pt]
+    \includegraphics[width=0.245\textwidth]{plots/Locationbarplot.png}\hfill
+    \includegraphics[width=0.245\textwidth]{plots/Seasonsbarplot.png}\hfill
+    \includegraphics[width=0.245\textwidth]{plots/Musicbarplot.png}
+    \caption{Training-split distributions by sport. Top: Ease of Entry, Strategy, Injury Risk, Individual Brilliance. Bottom: share selecting each Location and Seasons option and the 10 Music options that differ most by sport.}
     \label{fig:eda}
 \end{figure}
 
+\textbf{Missing Values.} After normalizing every missing form (null, empty string or list, ``N/A'', ``none'', ``-'') to one marker, missing rates are low ($\le$3\%) except for Song (10.02\%). Notably, five training rows (two respondents who skipped whole sports; 2/2/1 per sport) are completely blank and account for 35 of the 37 missing values in the structured features. Fully empty rows are usually dropped from training, but we kept them because dropping them changed cross-validated macro-F1 by only $-$0.002 and changed no test prediction. We then used a chi-square test on each missing indicator to check whether missingness relates to the label. It does for Song (missing in 15.3\%, 10.8\%, 3.9\% of Baseball, Basketball, Soccer answers; $p=0.0006$) and Food/Drink (2.0\%, 5.9\%, 0.5\%; $p=0.003$) , so their missingness is itself a signal and each received a binary flag. The other raw features had expected missing counts too small to test. After parsing, Willingness to Pay is 7.88\% missing, above the usual 5\% threshold for a flag, but its missingness is unrelated to the sport (6.4\%, 7.9\%, 9.4\%; $p=0.54$), so we did not flag it.
+
+\textbf{Outliers \& Inconsistencies.} Applied to the overall Ease of Entry distribution, the IQR rule (bounds $[-0.5, 11.5]$) flagged nothing, and every value lies on the valid 0--10 scale, so we kept all ratings. We deliberately did not look for outliers within each sport, since that would use the label. Willingness to Pay was parsed with fixed rules (strip currency symbols and separators, map spelled-out amounts to numbers, take range midpoints, map ``wouldn't pay'' to 0), and answers that gave a rating instead of a price, or several amounts, became missing (1.97\% $\rightarrow$ 7.88\%). The parsed values are right-skewed (median \$100, IQR \$50--\$200, maximum \$10{,}000), but we kept the extreme values rather than log-transforming them, since decision trees use only the order of values and Naive Bayes ignores this feature. Softmax is the only model affected: standardizing turns the 12 answers above \$1{,}000 into values up to 18.2 SDs from the mean. We accepted this because they are only 12 of 609 rows, L2 limits any one weight, and softmax is not our final model. Finally, the Likert answers contain only the five valid levels, and we removed text formatting differences (``Beer''/``beer'') by lower-casing and trimming.
+
+\textbf{Encoding \& Scaling.} Multi-select answers are multi-hot encoded, with one binary column per option. For the tree and softmax, Likert answers are ordinal (1--5). This assumes equal spacing, which does not matter for the tree (it uses only the order) and is a reasonable trade-off for softmax (one weight per sport for each question rather than five for one-hot columns). Naive Bayes needs count-like inputs, so it receives one-hot Likert columns instead. Each text question gets its own TF-IDF vocabulary (smoothed IDF, L2-normalized rows), learned on the training split with \texttt{min\_df}=2 and a cap of 500 terms (181, 57, 210 and 269 terms for Food/Drink, Colour, Song and Feeling). Setting \texttt{min\_df}=2 drops words seen in only one training answer, whose weights would be fit to a single row, and keeps the saved vocabulary small, while the 500-term cap is never reached. TF-IDF suits answers that rarely repeat exactly but share distinctive words, and \texttt{pred.py} can rebuild it from the saved vocabulary and IDF values. For softmax only, we standardized numeric and ordinal features with training statistics so the L2 penalty treats them like the 0--1 columns. Naive Bayes excludes Ease of Entry and Willingness to Pay because it treats each value as a count, so a \$10{,}000 price would act like 10{,}000 occurrences and swamp the 0--1 word features. We tested the usual fix, binning: adding quartile bins plus a missing bin raised Naive Bayes's cross-validated macro-F1 slightly at every $\alpha$ (best 0.924 vs.\ 0.918), which shows the two features carry some signal. However, the gain was smaller than the fold SD (0.007 vs.\ about 0.018), so we kept the simpler model for our final predictions. Altogether, this gives 748 features (758 for Naive Bayes) for 609 training rows, which calls for simple, strongly regularized models.
+
+
+\FloatBarrier
+% ================================================
+% 3. Methodology
+% ================================================
 \section{Methodology}\label{sec:methodology}
-As previously stated, our dataset consists of 3 observations from each of our 290 respondents, which totals up to 870 observations: training set (609 observations from 203 respondents), validation set (129 observations from 43 respondents), and test set (132 observations from 44 respondents).
 
-All 3 model families will use the same respondent level split, with set seed=1010165802 in both splitting stages. All rows from a respondet remain in single split. Since each respondent contributes to 3 observations, the number of independent respondent-level information is limited. Most features in our dataset can be represented numerically through ordinal encoding, multi-hot encoding, and text vectorization. Given that and the relatively small dataset size, we would like to compare three model families as candidates:
-
+\textbf{Model Families.} Given the small dataset (609 training rows from 203 respondents) and the many sparse features, we chose three simple, interpretable families and ruled out alternatives for reasons specific to this data. A fine-tuned language model would overfit a few hundred responses and could not meet the project's \texttt{pred.py} limits (numpy and pandas only, under 10\,MB, no network). An MLP would also be too large, since even 32 hidden units give about 24{,}000 weights, roughly 40 per training row. kNN would compare answers by distances over 748 mostly-zero features, where irrelevant words add noise to every distance, and \texttt{pred.py} would have to store every training row. Tree ensembles would need a hand-written multi-tree predictor in \texttt{pred.py}, and our single tree trailed the other families by about eight points, so we expected too little gain to justify it.
 \begin{itemize}
-    \item Decision trees: this model helps capture nonlinear relationships, while depth and minimum leaf size limits help mitigate overfitting. The training set differences in 'Ease of Entry', 'Injury Risk', and multiselect responses are useful thresholds.
-    \item Softmax Regression: this model combines our 3-class task (with sparse TF-IDF feature, where multiple words each contribute evidence about the sport) into class probabilities, while L2 regularization helps mitigate overfitting.
-    \item Multinomial Naive Bayes: this model combines non-negative text features, such as "waka" in Song responses and "orange" in Colour responses, with categorical indicators. These sports associated words are suitable text-oriented baseline for our small dataset.
+    \item \textbf{Decision Tree.} Exploration showed threshold-like patterns (Winter selected or not, low Ease of Entry, low Injury Risk) and mixed feature types. A tree captures these and their interactions without scaling, and its depth and leaf-size limits control overfitting.
+    \item \textbf{Softmax regression (L2).} Most of the signal is many weak cues (individual words, multi-select options), each shifting the evidence slightly toward one sport. A linear model over all features combines them into class probabilities, and the L2 penalty controls the large feature-to-row ratio.
+    \item \textbf{Multinomial Naive Bayes.} The text and multi-select features are non-negative and sparse, and each word carries a small amount of independent evidence (``waka'', ``orange'', ``hot dogs''). Naive Bayes accumulates this evidence with one smoothed likelihood per feature and class, and has very few parameters to fit, which suits a small dataset. Its independence assumption is violated (words within an answer co-occur), but this mainly makes its probabilities over-confident, and the most probable class, which is all we need, is often still correct. Although it is defined for integer counts, fractional TF-IDF inputs work well with it in practice.
 \end{itemize}
 
-We choose these models over other model families since they're more computationally efficient, require less training data, and easier to interpret. A trade-off is that they may not capture non-linear relationships between wording similarities in free-text responses. For this case, we can fine-tune an LLM to capture meaning and context them, though this is harder to interpret and could overfit.
+\textbf{Training Setup.} We built and tuned all models in Python with scikit-learn, using the preprocessing pipeline from Section~\ref{sec:data-exploration}. That pipeline was refit inside every training fold, so imputation values, scalers and TF-IDF vocabularies never saw held-out data.
+\begin{itemize}
+    \item \emph{Decision Tree} (\texttt{DecisionTreeClassifier}, \texttt{random\_state}=42): greedy top-down splits that maximally reduce Gini impurity or entropy on unscaled features (748 columns). Complexity is limited by \texttt{max\_depth}, \texttt{min\_samples\_split} and \texttt{min\_samples\_leaf}.
+    \item \emph{Softmax Regression} (\texttt{LogisticRegression}): minimizes multinomial cross-entropy plus an L2 penalty with strength $1/C$, using the L-BFGS optimizer (tolerance $10^{-4}$) on the standardized feature set (748 columns). We varied the iteration cap (\texttt{max\_iter} $\in\{100, 500, 1000, 2000\}$) as a convergence check, and it never changed the scores.
+    \item \emph{Multinomial Naive Bayes} (\texttt{MultinomialNB}): fitted in closed form from smoothed per-class feature totals, $\log\hat\theta_{cj} = \log\frac{N_{cj}+\alpha}{N_c+\alpha d}$ on the non-negative feature set (758 columns). Its only regularizer is the smoothing parameter $\alpha$, and the class priors, estimated from the data, are equal.
+\end{itemize}
+None of the models uses early stopping or a learning-rate schedule.
 
-We'll build these models in Python with the aid of the library scikit-learn, providing us pre-built models: DecisionTreeClassifier, LogisticRegression, MultinomialNB, as well as evaluation metrics such as accuracy\_score and f1\_score.
+For the final model, we wrote custom numpy-only code in \texttt{pred.py} that loads two saved files, \texttt{nb\_model.npz} (learned parameters) and \texttt{nb\_preprocessing.json} (vocabularies, IDF values, and encoder categories), then reproduces our cleaning, multi-hot, one-hot and TF-IDF transforms and predicts $\arg\max_c\,[\log\pi_c + \mathbf{x}^\top \log\hat{\boldsymbol\theta}_c]$.
 
-For softmax regression, we'll minimize multinomial cross-entropy with L2 regularization. The regularization strength will be selected through the values of $C$ listed below. We'll use L-BFGS optimizer (\texttt{max\_iter=1000} and \texttt{tol=1e-4}), increasing iteration until covergence's reached, and we won't use validated based early stopping. Decision trees will be trained using greedy splits that reduce Gini impurity or entropy. Their complexity will be controlled through \texttt{max\_depth}, \texttt{min\_samples\_leaf}, and \texttt{min\_samples\_split}, with \texttt{random\_state=1010165802} for reproducibility.
+\textbf{Validation Setup.} We tuned hyperparameters with 5-fold \texttt{StratifiedGroupKFold} cross-validation (shuffled, \texttt{random\_state}=42) on the training split only, grouped by respondent ID. Each fold therefore holds out about 40 whole respondents, which mimics the unseen respondents in the real test set. Every configuration of every family was scored on the same five folds, which makes the comparisons fair. We selected the configuration with the highest mean macro-F1 across folds, with exact ties going to the first setting in the grid (for softmax, the smallest \texttt{max\_iter}), and we also recorded the standard deviation across folds to judge whether a difference was larger than fold-to-fold noise. Next, we refit each family's best configuration on the full training split and compared the three on the validation split. We then refit the chosen model on training and validation combined (738 rows, 838 features after refitting the preprocessing) and evaluated it once on the test split, which was not used for exploration, preprocessing, tuning or model choice.
 
-Multinomial Naive Bayes will estimate class priors and feature likelihoods from training data, using additive smoothing controlled by $\alpha$. Decision trees and Naive Bayes don't require gradient-based optimizers or validation-based early stopping.
+\textbf{Hyperparameter Search.} We ran a full grid search for every family before comparing them (168 tree, 72 softmax, and 13 Naive Bayes configurations, each over 5 folds). We chose the ranges based on the data size. Each training fold has about 487 rows (162 per sport), so leaf sizes up to 10 (2\% of a fold) and depths from 1 to 30 span everything from very constrained to fully grown trees. With 748 features for 487 rows, we expected strong regularization to help, so $C$ went down to 0.01 and $\alpha$ up to 5, with finer steps near the defaults of 1 to locate the optimum (Table~\ref{tab:hparams}). Figure~\ref{fig:tuning} shows that each selected value lies inside its range, with performance falling off on both sides or levelling off, so we concluded that the ranges we used were wide enough.
+\begin{itemize}
+    \item \emph{Tree:} depth 1 underfit badly (macro-F1 0.424), depth 5 reached 0.814, and depth 15 peaked at 0.839. Depths 20--30 gave identical scores (0.834), meaning the tree stopped growing before depth 20, so larger limits did not pay off. Gini beat entropy as a criterion (0.839 vs.\ 0.824), and the least restrictive leaf and split sizes did best (leaf 1: 0.839 vs.\ leaf 10: 0.810), so depth was the tree's effective regularizer. We did not try cost-complexity pruning, which a wider search could add.
+    \item \emph{Softmax:} macro-F1 rose from 0.851 at $C=0.01$ (too much regularization) to 0.916 at $C=0.5$, then fell to 0.883 at $C=100$ (too little). Values from 0.4 to 1.5 all scored within 0.007, so the exact choice inside that range mattered little.
+    \item \emph{Naive Bayes:} macro-F1 rose from 0.895 at $\alpha=0.01$ to 0.918 at $\alpha=0.6$, then fell to 0.891 at $\alpha=5$. Values from 0.5 to 0.7 scored within 0.002 of each other, so the optimum was broad.
+\end{itemize}
 
-For softmax regression, numeric and ordinal features are standardized using training set statistics. TF-IDF and binary features are left unscaled. Decision trees use unscaled numeric and ordinal features. Multinomial Naive Bayes uses nonnegative TF-IDF features, multi-hot categorical features, one-hot Likert features and binary missingness indicators. 'Ease of Entry' and 'Willingness to Pay' are excluded from the Naive Bayes baseline. All learned preprocessing parameters are fitted on the training split only.
-
-To start training our model, we will be exploring the following hyperparameters:
-
-\begin{table}[htbp]
-\centering
-\renewcommand{\arraystretch}{1}
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{|p{0.17\textwidth}|p{0.22\textwidth}|p{0.30\textwidth}|p{0.17\textwidth}|}
-\hline
-Model & Hyperparameter & Definition & Range of values \\
-\hline
-Decision Tree & \texttt{criterion} & Split quality measure & Entropy, gini \\
-\hline
- & \texttt{max\_depth} & Maximum tree depth & 1, 2, 5, 10, 15 \\
-\hline
- & \texttt{min\_samples\_leaf} & Minimum observations per leaf & 1, 5, 10 \\
-\hline
- & \texttt{min\_samples\_split} & Minimum observations to split a node & 2, 5, 10, 20 \\
-\hline
-Softmax Regression & $C$ & Inverse L2 regularization strength & 0.01, 0.1, 1, 10, 100 \\
-\hline
-Multinomial Naive Bayes & \texttt{alpha} & Additive smoothing parameter & 0.01, 0.1, 0.5, 1, 2, 5 \\
-\hline
-\end{tabular}
+\begin{table}[t]
+    \centering\footnotesize
+    \begin{tabular}{@{}llp{6.4cm}l@{}}
+        \toprule
+        \textbf{Model} & \textbf{Hyperparameter} & \textbf{Values searched} & \textbf{Selected} \\
+        \midrule
+        Decision tree & \texttt{criterion} & Gini, entropy & Gini \\
+         & \texttt{max\_depth} & 1, 5, 10, 15, 20, 25, 30 & 15 \\
+         & \texttt{min\_samples\_split} & 2, 5, 10, 20 & 2 \\
+         & \texttt{min\_samples\_leaf} & 1, 5, 10 & 1 \\
+        \midrule
+        Softmax regression & $C$ (inverse L2 strength) & 0.01, 0.1--1.2 (step 0.1), 1.5, 2, 3, 10, 100 & 0.5 \\
+         & \texttt{max\_iter} & 100, 500, 1000, 2000 & no effect \\
+        \midrule
+        Naive Bayes & $\alpha$ (smoothing) & 0.01, 0.1--1.0 (step 0.1), 2, 5 & 0.6 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Hyperparameter grids searched by 5-fold grouped cross-validation on the training split, and the selected values (highest mean macro-F1).}
+    \label{tab:hparams}
 \end{table}
 
-We selected these hyperparameter ranges for our decision tree model to explore different levels of model complexity while keeping the search computationally manageable given our dataset size:
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{plots/tuning_curves.png}
+    \caption{Mean cross-validated macro-F1 for each hyperparameter (line), with $\pm 1$ standard deviation across the 5 folds (band). The circle marks the selected value. For the tree, each point is the best score at that depth over the other tree settings. $C$ and $\alpha$ are on log scales.}
+    \label{fig:tuning}
+\end{figure}
 
-\begin{itemize}
-    \item Criterion: we will compare Gini and entropy as the splitting criteria. As both measure the impurity of the categorization at a node. The greedy algorithm splits nodes in a way that reduces impurity, hence subgroups are created with more concentrated labelled categories. Gini measures the likelihood of incorrect classification based on the node's class distribution, while entropy measures uncertainty in the class distribution. We will compare both criteria using validation performance rather than assuming one will perform better
-    \item Max\_depth: a range of 1 to 15 would allow the model to explore validation performance on a shallow tree (which may underfit by missing useful patterns) and also a deeper tree (which may overfit the training data)
-    \item Min\_samples\_leaf: values of 1, 5,10 offers a range of values with smaller values allowing the tree to capture more specific patterns, while larger values encourage simpler trees and may reduce overfitting
-    \item Min\_samples\_split: values of 2, 5, 10, 20 also provide a range of values where larger values restrict the number of splits and can help prevent the tree from learning patterns specific to the training data
-    \item C: We test values from 0.01 to 100 to explore different strengths of L2 regularization. Smaller values of C apply stronger regularization and constrain model complexity, while larger values apply weaker regularization and allow the model to fit the training data more closely.
-    \item alpha: We test values from 0.01 to 5 to investigate different levels of smoothing. Smaller values apply less smoothing, while larger values reduce the influence of rare or unseen features
-\end{itemize}
-
-There are a few scoring metrics that can be used to evaluate a model’s performance, particularly when comparing model families or hyperparameter combination:
-
-\begin{itemize}
-    \item Accuracy represents the proportion of observations the model classifies correctly
-    \item Precision measures how often the model is correct when predicting a particular sport
-    \item Recall measures the proportion of observations belonging to that sport that the model manages to find
-    \item F1-score represents the model’s ability to balance precision and recall
-\end{itemize}
-
-Since this is a three-class classification problem, we will use macro-F1 as our primary evaluation metric and accuracy as a secondary metric. Although our dataset is balanced across the three sport categories, accuracy alone does not show how well the model performs on each individual category. Macro-F1 considers both precision and recall for each sport and gives all three categories equal weight when averaging their F1-scores, and because our splits have equal class counts, weighted-F1 and macro-F1 will coincide. We choose macro-F1 to explicitly give each sport equal importance. This allows us to evaluate whether the model performs consistently across Baseball, Basketball, and Soccer. We will use accuracy as a secondary metric to measure overall classification performance.
-
-In summary, our workflow is as follows. Hyperparameter tuning must be performed independently for each model and for every model:
-
-\begin{enumerate}
-    \item For every hyperparameter combination, fit the model on the training set
-    \item Run trained model on validation set to collect the predicted target values
-    \item Calculate accuracy and macro-F1 by comparing the predicted target values against the true target values in the validation set.
-    \item Compare the hyperparameter combinations based on macro-F1, using accuracy as a secondary metric, and select the configuration with the highest macro-F1 score.
-\end{enumerate}
-
-Note that if a model achieves its best validation performance at the greatest provided-range value of a hyperparameter tested, we may retrain greater values to determine whether performance improves further. We will use validation dataset, rather than test or train dataset, to guide any expansion of the hyperparameter search.
-
-After selecting the hyperparameters using validation performance, we will compare the best models from each model family based on macro-F1, using accuracy as a secondary metric, and select the final model.
-
-We will then evaluate the final selected model on the unseen test set, which will not be used for further model selection or hyperparameter tuning to prevent overfitting to the test set and an overly optimistic estimate of generalization performance. We may retrain the selected model on the combined training and validation sets before testing, allowing it to learn from more observations and potentially improve generalization. The trade-off is that the validation set can no longer be used to independently evaluate this retrained model. We will preserve the test set for the final evaluation.
-%\section{Methodology}\label{sec:methodology}
-%
-%This section of your report should be at most 3 pages.
-%
-%The goal of the Methodology step is to describe how you trained, tuned, and evaluated your models in enough detail that a reader could reproduce your results.
-%
-%Present the three model families you used and explain why each one suits the dataset, drawing on what you found during data exploration. Do not jump straight to a deep network, because a simpler model may perform just as well and is easier to interpret.
-%
-%Make sure to describe how you trained each model so that your results can be reproduced. State the optimizer (e.g., SGD or Adam), the learning rate schedule if you used one, and any regularization or early stopping. Briefly name the libraries you used and describe any custom code you wrote.
-%
-%Explain how you split the data into training and validation sets, or how you applied cross-validation, so that the reader can trust your comparisons. Tune hyperparameters on a validation set that is separate from the training data. Never use the test set for training, feature engineering, or tuning.
-%
-%Summarize your hyperparameter tuning by stating which hyperparameters you varied, how you chose the values to try, and which metric you used to compare them. An exhaustive search is not required, but you should show that your choices are reasonable.
-%
-%Be sure to tune every model family before you compare them. Choosing the best model using default hyperparameters and then tuning only that model is unfair to the other models, which might improve just as much with tuning. This was the most common mistake we saw when grading reports in previous semesters.
-%
-%Describe the evaluation metrics you used and justify each one. Report at least one metric beyond accuracy, such as precision, recall, or F1, because accuracy alone can hide poor performance on one of the classes. Make sure every table and plot has appropriate labels and an explanation of what it shows.
-%
-%Optionally, you may describe any additional techniques you tried, such as feature engineering, clustering, or PCA.
-%
-%Appendix~\ref{app:methodology} gives a list of guiding questions to work through before you write this section.
-
-% ===========================================
-% 5. Results
-% ===========================================
-%\section{Results}\label{sec:results}
-%
-%This section should be at most 1 page.
-%
-%The goal of the Results step is to show how well your models performed, explain which model you chose, and predict how it will do on the unseen test set.
-%
-%Report the results of every model using the evaluation metrics you described in the Methodology section. Present them in tables or plots that make the comparison easy to read.
-%
-%Compare performance across the three model families, and state clearly which model you chose as your final model. This must be the model implemented in your prediction script.
-%
-%Analyze the errors your models make. Describe the common misclassifications or weaknesses you observed, and include a confusion matrix or a few illustrative examples if they help.
-%
-%Estimate your final model's accuracy on the unseen test set as a single number. A range will earn no marks. Make sure to support your estimate with empirical evidence, such as validation results, the stability of your cross-validation scores, learning curves, or consistency across random seeds or folds.
+\textbf{Evaluation metrics.} We used macro-F1 as the primary metric and accuracy as the secondary one. Accuracy, the fraction of rows classified correctly, is the quantity the final test set is graded on, and it is meaningful here because the classes are perfectly balanced. However, accuracy only counts correct rows, whereas macro-F1 computes an F1 score (the harmonic mean of precision and recall) for each sport and averages the three with equal weight. It therefore also penalizes a model that over-predicts one sport (low precision) or misses many rows of one sport (low recall), and a single weak sport lowers it directly, which matches our goal of recognizing all three sports equally well. Because the classes are balanced, macro-F1 and weighted F1 coincide, so we report macro-F1 only. In the results, macro-F1 appears as the mean $\pm$ SD across folds, since it was the selection metric, together with the fold-mean accuracy, the validation and test values of both metrics, and per-sport errors in confusion matrices.
 
 % ================================================
-% 8. Contributions and Learning
+% 4. Results
 % ================================================
-%\section{Contributions and Learning}
-%
-%TO DO: This section should contain a list of 3–4 bullets, one for each student. Each student should write at most three sentences describing their main contributions and the most important lesson learned.
+\section{Results}\label{sec:results}
+
+\begin{table}[h!]
+    \centering\footnotesize\setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lccccc@{}}
+        \toprule
+        & \textbf{Training} & \multicolumn{2}{c}{\textbf{5-fold CV (training split)}} & \multicolumn{2}{c}{\textbf{Validation (129 rows)}} \\
+        \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+        \textbf{Model (selected settings)} & \textbf{Accuracy} & \textbf{Accuracy} & \textbf{Macro-F1 (mean $\pm$ SD)} & \textbf{Accuracy} & \textbf{Macro-F1} \\
+        \midrule
+        Decision tree (Gini, depth 15) & 0.987 & 0.839 & $0.839 \pm 0.026$ & 0.860 & 0.860 \\
+        Softmax regression ($C=0.5$) & 0.975 & 0.916 & $0.916 \pm 0.026$ & 0.907 & 0.907 \\
+        \textbf{Naive Bayes ($\alpha=0.6$)} & \textbf{0.943} & \textbf{0.918} & $\mathbf{0.918 \pm 0.016}$ & \textbf{0.938} & \textbf{0.938} \\
+        \bottomrule
+    \end{tabular}
+    \caption{Performance of each tuned model family. Training accuracy is for the model fit on the full training split, and cross-validation metrics are means across the 5 grouped folds.}
+    \label{tab:results}
+\end{table}
+
+\textbf{Comparison \& Final Choice.} Naive Bayes was best on every held-out metric (Table~\ref{tab:results}) and is the model in \texttt{pred.py}. Its cross-validation lead over softmax (0.002) is far below the fold SD, so the two models are tied there, and we chose Naive Bayes for three other reasons. It was ahead on validation (0.938 vs.\ 0.907), although on 129 rows this 3.1-point gap is only about one standard error (2.1--2.6 points), so it supports rather than decides the choice. It also had the most stable folds (SD 0.016 vs.\ 0.026), and it overfits least: its training accuracy (0.943) is close to its validation accuracy, while softmax (0.975) and the tree (0.987) fit the training rows almost perfectly. The tree's 13-point gap is the clearest overfitting, and because smaller trees scored lower (Figure~\ref{fig:tuning}), no tree setting closed the gap.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.54\textwidth]{plots/confusion_matrices.png}
+    \caption{Validation confusion matrices for the three tuned models (rows: true sport; columns: predicted; 43 rows per sport).}
+    \label{fig:confusion}
+\end{figure}
+
+\textbf{Error Analysis.} Figure~\ref{fig:confusion} shows that the tree recognizes only 33 of 43 Baseball rows (vs.\ 40 Basketball) and confuses Baseball with Soccer 11 times, while softmax mostly predicts Soccer for Basketball (4 rows). Naive Bayes misclassified 8 of 129 rows, with 38--42 correct per sport, and its most common error was predicting Basketball for Baseball (4 rows). In those rows the Song answer gave no Baseball cue (missing in two, ``I don't know'' in one), and three of the four selected hip-hop/rap, a strongly Basketball option (83\% vs.\ 25\% for Baseball). In two of them, this outweighed a Baseball food cue (``hot dogs''). Its main weakness is therefore answers with no sport-specific words, where the overlapping multi-select options decide alone. On the test split, 7 of its 14 errors confused Baseball and Soccer, and one was a completely blank answer. On the 130 non-blank test rows, accuracy is 90.0\%.
+
+\textbf{Estimated Test Performance.} We estimate \projacc{} accuracy on the unseen test set. This is the accuracy of the final model, refit on training and validation, on our 44-respondent test split, which no modelling decision used: it made 118 of 132 correct predictions, with a macro-F1 of 0.893. We prefer this estimate to the cross-validation mean (91.8\%) and to the validation accuracy (93.8\%) because both of those are optimistic: the cross-validation folds also chose the hyperparameters, and the validation split chose the model family. The estimates still agree within sampling error, since with 132 rows the standard error is about 2.7 points and the cross-validation mean lies within one standard error. It is also the safer number to quote because the real test set is written by TAs and instructors, whose style may differ from students'.
+
+% ================================================
+% 5. Contributions and Learning
+% ================================================
+\section{Contributions and Learning}
+
+%TODO: one bullet per student (at most three sentences each): main contributions and the most important lesson learned.
+\begin{itemize}
+    \item \textbf{Yolanda Thant:} ...
+    \item \textbf{Kosar Hemmati:} Contributed to exploratory data analysis (data splitting, feature distributions, class balance, etc.), and organized our experiment results including checking whether binning would improve Naive Bayes, comparing and verifying results across models, and generating supporting figures and charts such as the tuning curve figure. Contributed to modelling decisions and reviewed teammates' code while writing the report, checking that every number and claim in it matched our code's output. The most important lesson I learned was that a model's reported performance is only as trustworthy as its evaluation: splitting by respondent and keeping the test set untouched until the end mattered more to our final estimate than any single hyperparameter.
+    \item \textbf{Shannon Tanoto:} ...
+\end{itemize}
 
 % ==================================================
-% 9. References
+% 6. References (TODO)
 % ==================================================
 %\section{References}
 %
-%TO DO: Use references whenever appropriate (e.g., when you consult textbooks, research papers, online tutorials, or external code). Cite in the text using \verb|\cite{}|. For example, let's cite the two references provided in the \texttt{.bib} file \cite{bishop2006prml,hastie2009esl}.
+%TODO: create references.bib (Bishop 2006; Hastie et al. 2009; Pedregosa et al. 2011 for scikit-learn) and cite in the text with \cite{}.
 %
 %\bibliographystyle{plain}
 %\bibliography{references}
 
+% ==================================================
+% Earlier appendix tables and figures from the proposal (not compiled; kept for reference)
+% ==================================================
 %\newpage
 %\appendix
 %% Extra space between the subtitle groups and between the questions in the appendices.
@@ -598,265 +580,5 @@ We will then evaluate the final selected model on the unseen test set, which wil
 %    \caption{Distribution of Ease of Entry Ratings Across Sports (Training Data)}
 %    \label{fig:seasons}
 %\end{figure}
-%\section{Guiding Questions for Data Exploration}\label{app:data-exploration}
-%
-%These questions support Section~\ref{sec:data-exploration}. Work through them in order, and record your answers for our dataset in that section rather than here. This appendix is part of the template instructions, so comment it out before you submit, as you do with the rest of the instructions.
-%
-%%Define Prediction Task
-%%
-%%\begin{enumerate}
-%%
-%%\item Is the task classification or regression? If it is a classification problem, what is the number of classes?
-%%
-%%\end{enumerate}
-%
-%\begin{enumerate}
-%
-%\item Determine Input to Model
-%
-%\begin{enumerate}
-%
-%\item For each example, what features do we have? What are the types of the features (numerical, categorical, or text)?
-%
-%\item In the released data set, each row has a unique ID identifying which student provided the data. Why should we not use this unique ID as a feature?
-%
-%% What is the distribution of each feature over all the examples? Is the feature highly skewed? Is there enough variation? Are there outliers?
-%
-%\end{enumerate}
-%
-%\item Data Splitting
-%
-%\begin{enumerate}
-%
-%\item Why is it a good idea to split the provided data into a training set and a test set?
-%
-%\item Why is it a good idea to do the training and test set splitting based on the unique ID identifying each respondent?
-%
-%\item What is the role of the validation set and why do we need this third split?
-%
-%\item Why should we only perform data exploration on the training set and not on the validation or the test sets?
-%
-%\end{enumerate}
-%
-%\item Feature Distributions
-%
-%\smallskip
-%One reason for exploring the distributions of features is to get to know the data before building any model. This exploration can help us catch common issues such as outliers, skewed distributions, class imbalance, missing values, and large difference in feature scales.
-%
-%\smallskip
-%\begin{enumerate}
-%
-%\item What should we do when exploring the distributions of the features?
-%
-%\item Suppose a feature takes the same value for almost every respondent. Why is this feature worth finding, and what would you do about it?
-%
-% \item Suppose two features are highly correlated, such as two Likert questions that respondents tend to answer the same way. How would you test whether two features are highly correlated, and why does a highly correlated pair cause trouble?
-%
-%\end{enumerate}
-%
-%\item Class Imbalance
-%
-%\begin{enumerate}
-%
-%\item What is class imbalance? Why is class imbalance problematic?
-%
-%\item Does the dataset have a class imbalance issue? If so, how severe?
-%
-%\item What are some common strategies to address class imbalance?
-%
-%\end{enumerate}
-%
-%\item Missing Values
-%
-%\begin{enumerate}
-%
-%\item First, determine if the dataset contains missing values. Report the percentage of values missing for each feature in a table. A missing value can take many forms such as a null value, an empty string, an empty list, ``n/a'', or ``-''. Normalize all of these to a single missing marker before you count, or you will underestimate how much is missing.
-%\bigskip
-%
-%\item Next, for each feature with a substantial missing rate, try to determine why the values are likely missing. Different explanations may require different fixes.
-%
-%What are some possible explanations for missing values?
-%
-%\bigskip
-%
-%\item
-%Since you never see the missing value, it may not be possible to verify which explanation holds. However, it would be useful to determine whether the missingness of a feature is related to the label or not. If the missingness is related to the label, a missing value itself provides a predictive signal. What is a common strategy for determining this?
-%
-%\item What are some common strategies to handle missing values? One is called imputation.
-%
-%\item When is it appropriate to use each strategy above to handle missing values?
-%
-%\item
-%Suppose that you decide to impute the median value for a numeric feature. Why is it problematic to do the imputation on the validation and test sets?
-%
-%\item Finally, decide how missing values should be handled for each feature in our dataset, and record your decision.
-%
-%\end{enumerate}
-%
-%\item Outliers
-%
-%\begin{enumerate}
-%
-%\item What observation might cause you to suspect that certain values are outliers?
-%
-%\item How do I determine whether a feature value should be considered an outlier?
-%
-%\item What are some strategies to handle outliers?
-%
-%\end{enumerate}
-%
-%\item Feature Engineering
-%
-%\begin{enumerate}
-%
-%\item How can we convert the responses to a multi-select question into a feature?
-%
-%\item The survey has a few Likert-scale questions that ask respondents to indicate their level of agreement to a statement using an ordered set of options (e.g., from Strongly Disagree to Strongly Agree). We can convert the Likert-scale responses to features by modeling them as ordinal values or one-hot encoded categories. What are some advantages and disadvantages of each approach?
-%
-%\item At least one free-text question asks for a number. How would you turn such a text response into a number, and when would you declare a response unparseable?
-%
-%\item What are some strategies to convert the free-text responses to numeric features?
-%
-%\item One common technique for processing the free-text responses is TF-IDF vectorization. Explain this technique in detail. Why is this technique suitable for processing the free-text data?
-%
-%\item How should we handle a word that appears at prediction time but never in the training split?
-%
-%\item After encoding all the features, you recorded that there are 1100 features and 300 examples. How would the ratio between these two inform your model choices? Why would you choose a simpler model with strong regularization over a larger model?
-%
-%\end{enumerate}
-%
-%\item Feature Scaling
-%
-%\begin{enumerate}
-%
-%\item Two common choices for feature scaling are standardization and min-max scaling. Explain each in one sentences. Why do we need to perform feature scaling for our dataset, which has Likert-scale, multi-hot encoded, and word count features?
-%
-%\item Is each model below affected by feature scaling? Briefly explain.
-%\begin{itemize}
-%\item K-nearest neighbours
-%\item Decision trees and random forest
-%\item Softmax regression trained using gradient descent
-%\item L2 Regularization
-%\item Naive Bayes
-%\end{itemize}
-%
-%\item You decide to standardize a feature. Which split do you use to compute the mean and standard deviation, and why?
-%
-%\end{enumerate}
-%
-%\item Which Features Are Predictive
-%
-%\smallskip
-%Next, we would like to determine whether a feature is useful by looking at the feature together with the label. This analysis could also tell you which model families are worth trying and help you justify your model choices in the Methodology section.
-%\smallskip
-%
-%\begin{enumerate}
-%
-%\item How do you examine the relationship between a Likert-scale or numeric feature and the label?
-%
-%\item How do you examine the relationship between a multi-select or free-text feature and the label?
-%
-%\item Why should you only do this analysis on the training split and not on the validation or test splits?
-%
-%\item How can you delete whether a feature is worth keeping by comparing the difference in mean feature values between classes with the spread of feature values within a class?
-%
-%\smallskip
-%Consider a Likert-scale feature on a scale of 1 to 5. Is the feature worth keeping if two classes have means 3.5 and 3.8 while the standard deviation of answers within a class is 1.2? What about if two classes have means 2.1 and 4.3 while the standard deviation of answers within a class is 0.6?
-%
-%\item What does the shape of the relationship tell you about which model families to try? Consider the three scenarios below. Discuss the model families you would try for each one.
-%\begin{enumerate}
-%\item The classes separate well along one feature at a threshold.
-%\item The middle values of a Likert feature belong to one class while both extremes belong to another.
-%\item After vectorizing the free-text responses, you have several hundred word-count features. No single word separates the classes, but each word in a response carries a small amount of evidence.
-%\end{enumerate}
-%
-%\item Finally, write down the features you expect to be the most predictive, and name the plot or the number that led you to each one.
-%
-%\end{enumerate}
-%
-%\end{enumerate}
-%
-%% ==================================================
-%% Appendix: guiding questions for Methodology
-%% ==================================================
-%\section{Guiding Questions for Methodology}\label{app:methodology}
-%
-%These questions support Section~\ref{sec:methodology}. Work through them in order, and record your answers for our dataset in that section rather than here. This appendix is part of the template instructions, so comment it out before you submit, as you do with the rest of the instructions.
-%
-%\begin{enumerate}
-%
-%\item Choosing Model Families
-%
-%\begin{enumerate}
-%
-%\item Based on the size of the data set, should we consider fine-tuning a large language model or starting with simpler models? What are some advantages and disadvantages of each approach?
-%
-%\item Which findings from your data exploration would support choosing softmax regression? Which findings would support choosing a decision tree instead?
-%
-%\end{enumerate}
-%
-%\item Training Details
-%
-%\begin{enumerate}
-%
-%\item Suppose you train a multilayer perceptron. Which choices would another student need to know to reproduce your results exactly?
-%
-%\item Your softmax regression model reaches 95\% accuracy on the training set but only 70\% on the validation set. What does this gap tell you, and which regularization or early stopping strategies could you try?
-%
-%\end{enumerate}
-%
-%\item Validation
-%
-%\begin{enumerate}
-%
-%\item What is cross validation? If we want to use cross validation, why should we use grouped cross validation, grouped by the unique ID?
-%
-%\item Pre-processing steps such as normalization and text vectorization learn values from the data, like a mean or a vocabulary. Which part of the data should these values be computed from during cross validation, and why?
-%
-%\end{enumerate}
-%
-%\item Hyperparameter Tuning
-%
-%\begin{enumerate}
-%
-%\item Which hyperparameters would you tune for a decision tree, and how would you choose the range of values to try?
-%
-%\item You try maximum depths from 2 to 10 for a decision tree, and the validation accuracy is highest at a depth of 10. Is your search finished? What would you do next?
-%
-%\item After choosing your final model and its hyperparameters, should you retrain it on the training and validation sets combined? What do you gain, and what do you lose?
-%
-%\end{enumerate}
-%
-%\item Comparing Model Families Fairly
-%
-%\begin{enumerate}
-%
-%\item With default hyperparameters, softmax regression reaches 78\% validation accuracy and a decision tree reaches 72\%. You tune softmax regression up to 82\% and choose it as your final model. What is wrong with this process, and how would you fix it?
-%
-%\item Across five folds, model A has a mean validation accuracy 1\% higher than model B, but the accuracy of each model varies by about 3\% from fold to fold. Can you conclude that model A is better? What else could help you decide?
-%
-%\end{enumerate}
-%
-%\item Evaluation Metrics
-%
-%\begin{enumerate}
-%
-%\item Suppose one class makes up 60\% of the training set. What accuracy does a model that always predicts this class achieve? Which metric would reveal that this model is useless?
-%
-%\item How do you compute precision, recall, and F1 for a 3-class problem? What is the difference between macro-averaging and weighted averaging, and when would you prefer each one?
-%
-%\end{enumerate}
-%
-%\item Additional Techniques
-%
-%\begin{enumerate}
-%
-%\item Suppose you apply PCA to several hundred word-count features. How would you decide how many components to keep, and which part of the data should you fit PCA on?
-%
-%\item How could you use a clustering method such as k-means to explore the free-text responses? How would you tell whether the clusters improve your predictions?
-%
-%\end{enumerate}
-%
-%\end{enumerate}
 
 \end{document}

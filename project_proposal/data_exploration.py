@@ -23,7 +23,7 @@ feature_map = dict(zip(short_names, feature_cols))
 
 # Part (a): Identify & Normalize Missing Values
 # Define missing-value markers in lowercase. case-insensitive.
-missing_markers = {"", "na", "n/a", "none", "null","nan", "-", "[]"}
+missing_markers = {"", "na", "n/a", "none", "null", "nan", "-", "[]"}
 
 def normalize_missing(value):
     # Handle strings, ignore capitalization & whitespace
@@ -44,8 +44,8 @@ def normalize_missing(value):
     return value
 
 
-# Normalize missing markers b4 counting.
-# Rule-based cleaning & does't learn any stats from dataset.
+# Normalize missing markers before counting.
+# Rule-based cleaning & doesn't learn any stats from dataset.
 df[feature_cols] = df[feature_cols].apply(lambda col: col.map(normalize_missing))
 
 # Initial missing-value audit using all 870 rows
@@ -84,7 +84,7 @@ for name, data in [("Training", train_df), ("Validation", val_df), ("Test", test
     print(f"{name}: {data['id'].nunique()} respondents, " f"{len(data)} rows")
 
 
-# Training-only counts, b4 imputation
+# Training-only counts, before imputation
 missing_table = pd.DataFrame({
     "Missing Count": train_df[feature_cols].isna().sum(),
     "Missing (%)": (
@@ -150,7 +150,7 @@ for feature, name in zip(feature_cols, short_names):
         )
 
     # Summary table
-    missingness_results.append({"Feature": name, "Baseball (%)": missing_rates.get("Baseball", 0), "Basketball (%)": missing_rates.get("Basketball", 0), 
+    missingness_results.append({"Feature": name, "Baseball (%)": missing_rates.get("Baseball", 0), "Basketball (%)": missing_rates.get("Basketball", 0),
                                 "Soccer (%)": missing_rates.get("Soccer", 0), "p-value": p_value, "Result": result})
 # Summary table for missingness by sport
 missingness_table = pd.DataFrame(missingness_results)
