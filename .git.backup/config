@@ -1,0 +1,17 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+	ignorecase = true
+	precomposeunicode = true
+	packedGitUseMmap = false
+[remote "markus"]
+	url = https://markus.teach.cs.toronto.edu/git/markus/CSC311H1F-20269/group_62610
+	fetch = +refs/heads/*:refs/remotes/markus/*
+[branch "master"]
+	remote = origin
+	merge = refs/heads/master
+[remote "origin"]
+	url = https://github.com/YolandaThant/csc311-project.git
+	fetch = +refs/heads/*:refs/remotes/origin/*

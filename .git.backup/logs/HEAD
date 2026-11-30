@@ -1,0 +1,16 @@
+0000000000000000000000000000000000000000 e47c8deaa0282c117e54925f79880f0231401d2d YolandaThant <yolanda.lee159@gmail.com> 1791840925 -0400	clone: from https://markus.teach.cs.toronto.edu/git/markus/CSC311H1F-20269/group_62610
+e47c8deaa0282c117e54925f79880f0231401d2d ac6dc5cd20978ca125793a4bd61009990d718af5 YolandaThant <yolanda.lee159@gmail.com> 1791842298 -0400	commit: Ignore training dataset
+ac6dc5cd20978ca125793a4bd61009990d718af5 b486f3134a0be7c9ddf81c8562e3090348a447d6 YolandaThant <yolanda.lee159@gmail.com> 1791843619 -0400	commit: added code files
+b486f3134a0be7c9ddf81c8562e3090348a447d6 ac6dc5cd20978ca125793a4bd61009990d718af5 YolandaThant <yolanda.lee159@gmail.com> 1791844360 -0400	reset: moving to HEAD~1
+ac6dc5cd20978ca125793a4bd61009990d718af5 d8f0919ecbb20b394ce952656f2e60ed6a92b1d3 YolandaThant <yolanda.lee159@gmail.com> 1791844651 -0400	commit: added cdoefiels
+d8f0919ecbb20b394ce952656f2e60ed6a92b1d3 62f350c4eeac51303b2dd34d26ca909116306542 YolandaThant <yolanda.lee159@gmail.com> 1791844798 -0400	commit: added some descriptions
+62f350c4eeac51303b2dd34d26ca909116306542 62f350c4eeac51303b2dd34d26ca909116306542 YolandaThant <yolanda.lee159@gmail.com> 1792351996 -0400	checkout: moving from master to yolanda-data-exploration
+62f350c4eeac51303b2dd34d26ca909116306542 0cffae50d1415a0f30a9b6b8fbe585c0e227be4c YolandaThant <yolanda.lee159@gmail.com> 1792352004 -0400	pull origin master: Fast-forward
+0cffae50d1415a0f30a9b6b8fbe585c0e227be4c 77591f9a1ae93182f193d97f46a97ef68d3959d7 YolandaThant <yolanda.lee159@gmail.com> 1792447191 -0400	commit: Data Exploration Q5-9, Data Methodology Q1
+77591f9a1ae93182f193d97f46a97ef68d3959d7 62f350c4eeac51303b2dd34d26ca909116306542 YolandaThant <yolanda.lee159@gmail.com> 1792449822 -0400	checkout: moving from yolanda-data-exploration to master
+62f350c4eeac51303b2dd34d26ca909116306542 05f6d98eb7f21f71044ca8caae78b65928c38214 YolandaThant <yolanda.lee159@gmail.com> 1792449837 -0400	pull: Fast-forward
+05f6d98eb7f21f71044ca8caae78b65928c38214 b486f3134a0be7c9ddf81c8562e3090348a447d6 YolandaThant <yolanda.lee159@gmail.com> 1792450172 -0400	checkout: moving from master to backup-before-removal
+b486f3134a0be7c9ddf81c8562e3090348a447d6 05f6d98eb7f21f71044ca8caae78b65928c38214 YolandaThant <yolanda.lee159@gmail.com> 1792450186 -0400	checkout: moving from backup-before-removal to master
+05f6d98eb7f21f71044ca8caae78b65928c38214 05f6d98eb7f21f71044ca8caae78b65928c38214 YolandaThant <yolanda.lee159@gmail.com> 1792518125 -0400	checkout: moving from master to yolanda-plots-data-exploration
+05f6d98eb7f21f71044ca8caae78b65928c38214 22aad737490096c297779cab54c00d684a6270b7 YolandaThant <yolanda.lee159@gmail.com> 1792520603 -0400	commit: added plots for Data Exploration 9(a)(b)
+22aad737490096c297779cab54c00d684a6270b7 d1be635d04c3f6a3388b262a8c70d5b6270b978d YolandaThant <yolanda.lee159@gmail.com> 1792520837 -0400	commit: Update report formatting

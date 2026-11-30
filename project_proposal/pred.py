@@ -7,14 +7,16 @@ import pandas as pd
 import json
 import re
 
-# Load final selected model
-model = np.load("nb_model.npz")
+from pathlib import Path
 
+# Find saved files next to pred.py
+arti_dir = Path(__file__).resolve().parent
+model = np.load(arti_dir/"nb_model.npz")
 classes = model["classes"]
 class_log_prior = model["class_log_prior"]
 feature_log_prob = model["feature_log_prob"]
 
-with open("nb_preprocessing.json", "r") as f:
+with(arti_dir/"nb_preprocessing.json").open(encoding="utf-8") as f:
     preprocessing = json.load(f)
 
 # preprocessing.py
